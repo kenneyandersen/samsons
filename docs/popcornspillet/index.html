@@ -94,6 +94,7 @@
         #btnJump { border-color: #fde047; background: rgba(253, 224, 71, 0.85); color: #1f2937; }
         #btnBomb { font-size: 30px; }
         body:not(.playing) #controls { display: none; }
+        body.cutscene #hud { display: none; }
         body:not(.has-bombs) .bomb-only { display: none; }
         body:not(.type-fight) .fight-only { display: none; }
         @media (orientation: portrait) {
@@ -189,8 +190,8 @@
                     <div><b>Hop</b><br>Mellemrum eller Hop-knappen</div>
                     <div><b>Kamp</b><br>J slå, K spark, L kast majskorn</div>
                     <div><b>Bombe</b><br>Tryk B og lok drengen hen til den</div>
-                    <div><b>Pas på</b><br>Kunder, vogne, hånden og lava</div>
-                    <div><b>Mål</b><br>Kurven, popperen og posen</div>
+                    <div><b>Pas på</b><br>Købmanden, kunder, vogne, hånden, tænder og mavesyre</div>
+                    <div><b>Mål</b><br>Kurven, popperen, posen, svælget og hullet</div>
                 </div>
                 <button id="overlayButton" class="primary" type="button"></button>
                 <button id="mute" class="back" type="button">Lyd: til</button>
@@ -241,7 +242,7 @@ const EXPLOSION_FRAMES = 28;
 
 const GOAL_REACH = 42;
 const DEATH_FRAMES = 75;
-const LAVA_MARGIN = 7;
+const LIQUID_MARGIN = 7;
 
 // Kampen i køkkenet ses fra siden.
 const ARENA_W = 760;
@@ -285,6 +286,9 @@ const LEVELS = [
         sub: "Hop ned i indkøbskurven!",
         start: { x: 75, y: 850 },
         goal: { x: 1325, y: 80, kind: "basket" },
+        playerSpeed: 4.3,
+        // Købmanden jager majskolben og sætter den tilbage på hylden.
+        grocer: { x: 700, y: 475 },
         // Reoler i felter: [kolonne, række, bredde, højde, slags].
         furniture: [
             [3, 3, 9, 1, "dairy"], [15, 3, 10, 1, "bread"],
@@ -294,18 +298,15 @@ const LEVELS = [
         ],
         // Kunder og indkøbsvogne kører frem og tilbage mellem to punkter.
         movers: [
-            { icon: "👩", x1: 200, y1: 275, x2: 1200, y2: 275, speed: 1.5, size: 46, hit: 26, cause: "customer" },
-            { icon: "👨", x1: 1250, y1: 475, x2: 150, y2: 475, speed: 1.7, size: 46, hit: 26, cause: "customer" },
-            { icon: "👵", x1: 150, y1: 675, x2: 1250, y2: 675, speed: 1.3, size: 46, hit: 26, cause: "customer" },
-            { icon: "🧔", x1: 750, y1: 80, x2: 1220, y2: 80, speed: 1.6, size: 46, hit: 26, cause: "customer" },
-            { icon: "🛒", x1: 675, y1: 60, x2: 675, y2: 840, speed: 2.6, size: 42, hit: 24, cause: "cart" },
-            { icon: "🛒", x1: 1325, y1: 300, x2: 1325, y2: 840, speed: 2.2, size: 42, hit: 24, cause: "cart" },
-            { icon: "🛒", x1: 320, y1: 850, x2: 1200, y2: 850, speed: 2.4, size: 42, hit: 24, cause: "cart" },
+            { icon: "👩", x1: 200, y1: 275, x2: 1200, y2: 275, speed: 2, size: 46, hit: 26, cause: "customer" },
+            { icon: "👨", x1: 1250, y1: 475, x2: 150, y2: 475, speed: 2.2, size: 46, hit: 26, cause: "customer" },
+            { icon: "👵", x1: 150, y1: 675, x2: 1250, y2: 675, speed: 1.7, size: 46, hit: 26, cause: "customer" },
+            { icon: "🧔", x1: 750, y1: 80, x2: 1220, y2: 80, speed: 2.1, size: 46, hit: 26, cause: "customer" },
+            { icon: "🛒", x1: 675, y1: 60, x2: 675, y2: 840, speed: 3.4, size: 42, hit: 24, cause: "cart" },
+            { icon: "🛒", x1: 1325, y1: 300, x2: 1325, y2: 840, speed: 2.9, size: 42, hit: 24, cause: "cart" },
+            { icon: "🛒", x1: 320, y1: 850, x2: 1200, y2: 850, speed: 3.1, size: 42, hit: 24, cause: "cart" },
         ],
-        done: {
-            title: "Du blev købt! 🛒",
-            body: "Majskolben kom med hjem. Men i køkkenet er der andre majskolber, som også vil være popcorn…",
-        },
+        cutsceneAfter: "afterShop",
     },
     {
         type: "fight",
@@ -313,10 +314,7 @@ const LEVELS = [
         music: "fight",
         title: "Køkkenet",
         sub: "Bliv den udvalgte majskolbe!",
-        done: {
-            title: "POP! 🍿",
-            body: "Du hoppede i majspopperen og blev til en popcorn! Men hvad sker der egentlig med popcorn…?",
-        },
+        cutsceneAfter: "afterFight",
     },
     {
         type: "hand",
@@ -325,10 +323,7 @@ const LEVELS = [
         music: "tense",
         title: "Hånden",
         sub: "Undvig hånden!",
-        done: {
-            title: "Du slap fri! 😮‍💨",
-            body: "Popcorn bliver spist! Men du vrikkede dig fri og faldt ned på gulvet. Pas på, drengen er stadig sulten…",
-        },
+        cutsceneAfter: "afterHand",
     },
     {
         type: "topdown",
@@ -340,6 +335,8 @@ const LEVELS = [
         start: { x: 75, y: 825 },
         goal: { x: 1330, y: 85, kind: "bag" },
         boy: { x: 1050, y: 470 },
+        // Lillesøster starter ved sofaen nederst. Tallet er møblets plads i listen herunder.
+        baby: { furniture: 7 },
         furniture: [
             [4, 3, 5, 2, "sofa"],
             [15, 3, 2, 2, "chair"],
@@ -353,20 +350,40 @@ const LEVELS = [
             [25, 5, 1, 1, "plant"],
             [1, 6, 1, 1, "plant"],
         ],
-        done: {
-            title: "Hjemme i posen! 🎉",
-            body: "Drengen fik dig ikke! Men den sidste vej går over glødende lava…",
-        },
+        cutsceneAfter: "afterBoy",
     },
     {
         type: "topdown",
         hero: "popcorn",
-        floor: "rock",
-        music: "lava",
-        title: "Lavabanen",
-        sub: "Hop over lavaen!",
+        floor: "mouth",
+        music: "tense",
+        title: "Munden",
+        sub: "Undgå at blive tygget!",
+        start: { x: 90, y: 450 },
+        goal: { x: 1330, y: 450, kind: "throat" },
+        furniture: [
+            [0, 0, 28, 4, "teethTop"],
+            [0, 14, 28, 4, "teethBottom"],
+        ],
+        // Kindtænder, der tygger med jævne mellemrum. Tiderne er i frames.
+        chompers: [
+            { x: 230, w: 120, period: 170, phase: 100 },
+            { x: 470, w: 120, period: 150, phase: 60 },
+            { x: 710, w: 120, period: 190, phase: 120 },
+            { x: 950, w: 120, period: 140, phase: 30 },
+            { x: 1180, w: 100, period: 160, phase: 100 },
+        ],
+        cutsceneAfter: "afterMouth",
+    },
+    {
+        type: "topdown",
+        hero: "popcorn",
+        floor: "stomach",
+        music: "acid",
+        title: "Maven",
+        sub: "Undgå mavesyren og hop i hullet!",
         start: { x: 90, y: 800 },
-        goal: { x: 1320, y: 100, kind: "bag" },
+        goal: { x: 1320, y: 100, kind: "hole" },
         rivers: [
             { x: 260, y: 0, w: 80, h: 900 },
             { x: 540, y: 0, w: 90, h: 900 },
@@ -374,7 +391,7 @@ const LEVELS = [
             { x: 870, y: 480, w: 80, h: 420 },
             { x: 1140, y: 0, w: 90, h: 900 },
         ],
-        // Lavapøler, der vokser og skrumper. Tiderne er i frames.
+        // Pøler af mavesyre, der vokser og skrumper. Tiderne er i frames.
         pools: [
             { x: 140, y: 380, min: 10, max: 70, period: 260, phase: 0 },
             { x: 440, y: 210, min: 0, max: 78, period: 220, phase: 60 },
@@ -385,9 +402,19 @@ const LEVELS = [
             { x: 1045, y: 700, min: 0, max: 62, period: 210, phase: 10 },
             { x: 1310, y: 480, min: 10, max: 85, period: 280, phase: 200 },
         ],
-        done: null,
+        cutsceneAfter: "ending",
     },
 ];
+
+// Filmen, der vises før første bane.
+const FIRST_CUTSCENE = "intro";
+
+const GOAL_STYLE = {
+    basket: { icon: "🧺", needsJump: true },
+    bag: { icon: "🍿", needsJump: false },
+    throat: { icon: "🕳️", needsJump: false },
+    hole: { icon: "🕳️", needsJump: true },
+};
 
 const FURNITURE_STYLE = {
     sofa: { color: "#7c3aed", dark: "#4c1d95", icons: ["🛋️"] },
@@ -403,9 +430,30 @@ const FURNITURE_STYLE = {
     snacks: { color: "#fce7f3", dark: "#f9a8d4", icons: ["🍫", "🍪", "🍬"], repeat: true },
     drinks: { color: "#ede9fe", dark: "#c4b5fd", icons: ["🧃", "🥤", "🧋"], repeat: true },
     veg: { color: "#ecfccb", dark: "#a3e635", icons: ["🌽", "🥕", "🥦", "🥬"], repeat: true },
+    teethTop: { teeth: 1 },
+    teethBottom: { teeth: -1 },
 };
 
 const BOY_LINES = ["Kom her, popcorn!", "Jeg er så sulten!", "Nam nam nam!", "Stop, popcorn!", "Du er min snack!"];
+const GROCER_LINES = ["Hov, lille majs!", "Tilbage på hylden!", "Du er ikke betalt!", "Stop den majskolbe!"];
+
+// Købmanden er langsommere end majskolben, men han giver aldrig op.
+const GROCER_SPEED = 2.3;
+const GROCER_WAIT_FRAMES = 150;
+
+// Lillesøster kan kun gå langs møblerne og kravle hen til et andet møbel.
+const BABY_GAP = 22;
+const BABY_R = 14;
+const BABY_CRUISE_SPEED = 1.7;
+const BABY_CRAWL_SPEED = 1;
+const BABY_CATCH_DIST = 30;
+const BABY_LINES = ["Gaga!", "Popo!", "Nam!", "Dada!"];
+
+// Kindtænderne i munden.
+const CHOMP_WARN = 55;
+const CHOMP_SHUT = 22;
+const MOUTH_TOP = 200;
+const MOUTH_BOTTOM = 700;
 
 const DEATH_TEXT = {
     customer: "En kunde trådte på majskolben.",
@@ -413,7 +461,9 @@ const DEATH_TEXT = {
     ko: "Majskolben blev slået ud.",
     hand: "Popcornen blev spist!",
     caught: "Drengen spiste popcornen.",
-    lava: "Popcornen blev ristet i lavaen.",
+    chew: "Popcornen blev tygget i stykker.",
+    baby: "Lillesøster fangede popcornen.",
+    acid: "Popcornen blev opløst i mavesyren.",
 };
 
 /* ---------- Tilstand ---------- */
@@ -425,7 +475,10 @@ let cssScale = 1;
 let camX = 0;
 let camY = 0;
 
-let mode = "menu"; // menu, play, dying, done, paused, over
+let mode = "menu"; // menu, play, dying, done, cutscene, paused, over
+let cutscene = null;
+let grocer = null;
+let baby = null;
 let resumeMode = "play";
 let ticks = 0;
 let levelIndex = 0;
@@ -566,6 +619,21 @@ const sfx = {
         tone(220, 0.2, { type: "square", volume: 0.1, slideTo: 90 });
         noise(0.12, 0.2, 700);
     },
+    shelf: () => melody([392, 330, 392, 330], 0.08, { type: "triangle", volume: 0.1 }),
+    chomp: () => {
+        noise(0.2, 0.45, 1200);
+        tone(90, 0.2, { type: "square", volume: 0.12, slideTo: 50 });
+    },
+    bite: () => noise(0.08, 0.15, 900),
+    gulp: () => tone(300, 0.5, { type: "sine", volume: 0.18, slideTo: 80 }),
+    fart: () => {
+        tone(90, 0.7, { type: "sawtooth", volume: 0.12, slideTo: 60 });
+        noise(0.7, 0.12, 300);
+    },
+    splash: () => {
+        noise(0.5, 0.3, 2500);
+        tone(500, 0.3, { type: "sine", volume: 0.1, slideTo: 200 });
+    },
     goal: () => melody([523, 659, 784, 1047, 1319], 0.09, { type: "square", volume: 0.07 }),
     win: () => melody([523, 659, 784, 659, 784, 1047, 1047], 0.12, { type: "square", volume: 0.07 }),
     gameOver: () => melody([392, 330, 262, 196], 0.2, { type: "triangle", volume: 0.12 }),
@@ -632,7 +700,7 @@ const TRACKS = {
         melody: [72, _, 76, 79, 77, _, 76, 74, 72, _, 76, 79, 81, 79, 77, 76, 74, _, 77, 81, 79, _, 77, 76, 74, _, 72, 74, 76, _, _, _],
         bass: [48, 53, 50, 55],
     },
-    lava: {
+    acid: {
         step: 0.2, wave: "square", volume: 0.035, length: 0.32, bassEvery: 4, hat: false,
         melody: [57, _, _, 60, 59, _, 57, _, 55, _, _, 57, 52, _, _, _, 57, _, _, 60, 62, _, 60, _, 59, _, 55, _, 57, _, _, _],
         bass: [45, 41, 43, 40],
@@ -717,6 +785,14 @@ window.addEventListener("keydown", (e) => {
     }
     keys.add(e.code);
     if (e.repeat) return;
+    if (mode === "cutscene") {
+        if (e.code === "Space" || e.code === "Enter" || e.code === "ArrowRight") {
+            e.preventDefault();
+            advanceCutscene();
+        }
+        if (e.code === "Escape") skipCutscene();
+        return;
+    }
     const fighting = level.type === "fight";
     if (e.code === "Space" || (fighting && (e.code === "ArrowUp" || e.code === "KeyW"))) pressJump();
     if (fighting) {
@@ -743,6 +819,10 @@ document.addEventListener("visibilitychange", () => {
 
 // På en skærm er spillet et joystick: sæt fingeren ned og træk i den retning, helten skal løbe.
 canvas.addEventListener("pointerdown", (e) => {
+    if (mode === "cutscene") {
+        advanceCutscene();
+        return;
+    }
     if (e.pointerType === "mouse" || joy.id !== null || level.type === "fight") return;
     touchSeen = true;
     canvas.setPointerCapture(e.pointerId);
@@ -861,6 +941,15 @@ function startGame(index = 0, keepRound = false) {
     if (!keepRound) fightRound = 0;
     keys.clear();
     hideOverlay();
+    if (index === 0 && !keepRound) {
+        playCutscene(FIRST_CUTSCENE, () => startLevel(0));
+    } else {
+        startLevel(index);
+    }
+}
+
+function startLevel(index) {
+    hideOverlay();
     setupLevel(index);
     mode = "play";
 }
@@ -903,6 +992,11 @@ function setupLevel(index) {
         x: start.x, y: start.y, jumpT: 0, jumpCd: 0, z: 0, rot: 0,
         face: 1, walk: 0, moving: false, alpha: 1, scale: 1, hidden: false,
     };
+    baby = level.baby ? makeBaby(level.baby.furniture) : null;
+    grocer = level.grocer ? {
+        x: level.grocer.x, y: level.grocer.y, home: level.grocer, vx: 0, vy: 0,
+        wait: GROCER_WAIT_FRAMES, walk: 0, face: -1, say: null, sayT: 0, nextLine: 200,
+    } : null;
     boy = level.boy ? {
         x: level.boy.x, y: level.boy.y, vx: 0, vy: 0, hp: BOY_LIVES, stun: 0, hurt: 0,
         defeated: false, gone: false, alpha: 1, walk: 0, face: -1,
@@ -949,33 +1043,30 @@ function finishLevel(x, y) {
     sfx.goal();
     burst(x, y, 40, ["#fde047", "#fffaf0", "#f87171", "#60a5fa"]);
     addEffect("Hurra! 🎉", x, y - 50, "#fde047", 26);
-    const done = level.done;
+    const last = levelIndex === LEVELS.length - 1;
+    const next = levelIndex + 1;
     setTimeout(() => {
-        if (!done) {
-            sfx.win();
-            showOverlay({
-                title: "Du vandt! 🍿",
-                body: `Majskolben blev til popcorn, slap fri af hånden, løb fra drengen og kom over lavaen. Du havde ${lives} liv tilbage!`,
-                button: "Spil igen",
-                action: () => startGame(0),
-                delay: 600,
-            });
-            return;
-        }
-        showOverlay({
-            title: done.title,
-            body: done.body,
-            button: "Næste bane",
-            action: () => {
-                initAudio();
-                hideOverlay();
-                fightRound = 0;
-                setupLevel(levelIndex + 1);
-                mode = "play";
-            },
-            delay: 600,
+        playCutscene(level.cutsceneAfter, () => {
+            if (last) {
+                showWin();
+                return;
+            }
+            fightRound = 0;
+            startLevel(next);
         });
     }, 1100);
+}
+
+function showWin() {
+    mode = "over";
+    sfx.win();
+    showOverlay({
+        title: "Du vandt! 💩",
+        body: `Majskolben blev til popcorn, slap fra drengen, blev tygget, slugt… og endte som en pølse i toilettet. Du havde ${lives} liv tilbage!`,
+        button: "Spil igen",
+        action: () => startGame(0),
+        delay: 600,
+    });
 }
 
 /* ---------- Gulve, som tegnes én gang ---------- */
@@ -1065,35 +1156,62 @@ function makeTableFloor() {
     return layer;
 }
 
-function makeRockFloor() {
+function makeMouthFloor() {
     const layer = makeLayer();
     const g = layer.getContext("2d");
-    g.fillStyle = "#3b3434";
+    g.fillStyle = "#7f1d1d";
     g.fillRect(0, 0, WORLD_W, WORLD_H);
-    for (let i = 0; i < 260; i++) {
-        g.fillStyle = pick(["#453c3c", "#322b2b", "#4a4040", "#2b2525"]);
+    // Tungen fylder det meste af munden.
+    g.fillStyle = "#f472b6";
+    g.beginPath();
+    g.ellipse(640, 450, 680, 300, 0, 0, TAU);
+    g.fill();
+    g.fillStyle = "#ec4899";
+    g.beginPath();
+    g.ellipse(640, 450, 620, 30, 0, 0, TAU);
+    g.fill();
+    for (let i = 0; i < 160; i++) {
+        g.fillStyle = "rgba(255, 255, 255, 0.18)";
         g.beginPath();
-        g.ellipse(rand(0, WORLD_W), rand(0, WORLD_H), rand(10, 46), rand(8, 30), rand(0, TAU), 0, TAU);
+        g.ellipse(rand(60, 1200), rand(200, 700), rand(3, 6), rand(3, 6), 0, 0, TAU);
         g.fill();
     }
-    g.strokeStyle = "rgba(15, 10, 10, 0.55)";
-    g.lineWidth = 2;
-    for (let i = 0; i < 70; i++) {
-        let x = rand(0, WORLD_W);
-        let y = rand(0, WORLD_H);
+    // Svælget, hvor popcornen skal ned.
+    const throat = g.createRadialGradient(1330, 450, 10, 1330, 450, 120);
+    throat.addColorStop(0, "#1c0505");
+    throat.addColorStop(1, "rgba(127, 29, 29, 0)");
+    g.fillStyle = throat;
+    g.fillRect(1200, 300, 200, 300);
+    return layer;
+}
+
+function makeStomachFloor() {
+    const layer = makeLayer();
+    const g = layer.getContext("2d");
+    g.fillStyle = "#be185d";
+    g.fillRect(0, 0, WORLD_W, WORLD_H);
+    // Mavens bløde folder.
+    g.strokeStyle = "rgba(131, 24, 67, 0.55)";
+    g.lineWidth = 8;
+    for (let y = -40; y < WORLD_H + 40; y += 46) {
         g.beginPath();
-        g.moveTo(x, y);
-        for (let j = 0; j < 4; j++) {
-            x += rand(-28, 28);
-            y += rand(-28, 28);
-            g.lineTo(x, y);
+        for (let x = 0; x <= WORLD_W; x += 20) {
+            const wy = y + Math.sin(x * 0.012 + y) * 14;
+            if (x === 0) g.moveTo(x, wy);
+            else g.lineTo(x, wy);
         }
         g.stroke();
+    }
+    for (let i = 0; i < 120; i++) {
+        g.fillStyle = pick(["rgba(244, 114, 182, 0.4)", "rgba(157, 23, 77, 0.35)"]);
+        g.beginPath();
+        g.ellipse(rand(0, WORLD_W), rand(0, WORLD_H), rand(8, 26), rand(6, 18), rand(0, TAU), 0, TAU);
+        g.fill();
     }
     return layer;
 }
 
-const FLOOR_MAKERS = { wood: makeWoodFloor, shop: makeShopFloor, table: makeTableFloor, rock: makeRockFloor };
+const FLOOR_MAKERS = { wood: makeWoodFloor, shop: makeShopFloor, table: makeTableFloor, mouth: makeMouthFloor, stomach: makeStomachFloor };
 
 /* ---------- Fælles for alle baner ---------- */
 
@@ -1142,14 +1260,22 @@ function die(cause) {
         sfx.caught();
         say(boy, "Nam nam! 😋");
         burst(player.x, player.y, 18, ["#fffaf0", "#fde68a"], 4);
-    } else if (cause === "lava") {
+    } else if (cause === "acid") {
         sfx.lava();
-        burst(player.x, player.y, 22, ["#fb923c", "#fde047", "#57534e"], 4);
-        addEffect("Tssss!", player.x, player.y - 40, "#fb923c", 26);
+        burst(player.x, player.y, 22, ["#a3e635", "#d9f99d", "#4d7c0f"], 4);
+        addEffect("Tssss!", player.x, player.y - 40, "#bef264", 26);
+    } else if (cause === "chew") {
+        sfx.chomp();
+        burst(player.x, player.y, 24, ["#fffaf0", "#fde68a", "#f4b942"], 6);
+        addEffect("KNAS!", player.x, player.y - 40, "#fff", 30);
     } else if (cause === "customer" || cause === "cart") {
         sfx.bonk();
         burst(player.x, player.y, 16, ["#facc15", "#fde68a", "#65a30d"], 4);
-        addEffect(cause === "cart" ? "Bump!" : "Av!", player.x, player.y - 40, "#fca5a5", 26);
+        addEffect(cause === "cart" ? "SPLAT! Kørt over!" : "SPLAT! Trådt på!", player.x, player.y - 40, "#fca5a5", 24);
+    } else if (cause === "baby") {
+        sfx.caught();
+        say(baby, "Gaga! Nam!");
+        burst(player.x, player.y, 18, ["#fffaf0", "#fde68a"], 4);
     } else if (cause === "hand") {
         sfx.caught();
         addEffect("Nam nam!", player.x, player.y - 80, "#fca5a5", 26);
@@ -1160,6 +1286,10 @@ function die(cause) {
 
 function step() {
     ticks++;
+    if (mode === "cutscene") {
+        stepCutscene();
+        return;
+    }
     if (mode === "play" || mode === "dying" || mode === "done") {
         levelFrame++;
         if (level.type === "fight") stepFight();
@@ -1241,7 +1371,7 @@ function pushOut(body, r) {
             else body.y = f.y + f.h + r;
         }
     }
-    const wall = level.floor === "rock" ? 0 : 8;
+    const wall = level.floor === "stomach" ? 0 : 8;
     body.x = clamp(body.x, wall + r, WORLD_W - wall - r);
     body.y = clamp(body.y, wall + r, WORLD_H - wall - r);
 }
@@ -1251,20 +1381,33 @@ function poolRadius(pool) {
     return pool.min + (pool.max - pool.min) * wave;
 }
 
-function inLava(x, y) {
+function inAcid(x, y) {
     if (!level.rivers) return false;
     for (const r of level.rivers) {
-        if (x > r.x + LAVA_MARGIN && x < r.x + r.w - LAVA_MARGIN && y > r.y + LAVA_MARGIN && y < r.y + r.h - LAVA_MARGIN) {
+        if (x > r.x + LIQUID_MARGIN && x < r.x + r.w - LIQUID_MARGIN && y > r.y + LIQUID_MARGIN && y < r.y + r.h - LIQUID_MARGIN) {
             return true;
         }
     }
-    return level.pools.some((pool) => Math.hypot(x - pool.x, y - pool.y) < poolRadius(pool) - LAVA_MARGIN);
+    return level.pools.some((pool) => Math.hypot(x - pool.x, y - pool.y) < poolRadius(pool) - LIQUID_MARGIN);
+}
+
+// Hvor langt kindtænderne er lukket: 0 er helt åben, 1 er bidt sammen.
+function chompState(c) {
+    const t = (levelFrame + c.phase) % c.period;
+    const shutAt = c.period - CHOMP_SHUT;
+    const warnAt = shutAt - CHOMP_WARN;
+    if (t >= shutAt) return { close: 1, biting: true, warning: false };
+    if (t >= warnAt) return { close: ((t - warnAt) / CHOMP_WARN) * 0.75, biting: false, warning: true };
+    // Lige efter et bid går tænderne hurtigt op igen.
+    return { close: Math.max(0, 1 - t / 12), biting: false, warning: false };
 }
 
 function stepTopdown() {
     updateMovers();
     if (mode === "play") {
         updatePlayer();
+        updateGrocer();
+        updateBaby();
         updateBoy();
         updateBombs();
         checkTopdownHazards();
@@ -1281,6 +1424,14 @@ function checkTopdownHazards() {
         die("caught");
         return;
     }
+    if (grounded && baby && baby.state === "cruise" && levelFrame > BOY_WAIT_FRAMES && dist(player, baby) < BABY_CATCH_DIST) {
+        die("baby");
+        return;
+    }
+    if (grounded && grocer && grocer.wait <= 0 && dist(player, grocer) < CATCH_DIST) {
+        backOnShelf();
+        return;
+    }
     if (grounded) {
         const hitBy = movers.find((m) => dist(player, m) < m.hit + PLAYER_R * 0.6);
         if (hitBy) {
@@ -1288,21 +1439,191 @@ function checkTopdownHazards() {
             return;
         }
     }
-    if (grounded && inLava(player.x, player.y)) {
-        die("lava");
+    // Tænderne tygger, uanset om man hopper.
+    for (const c of level.chompers || []) {
+        if (chompState(c).biting && player.x > c.x - PLAYER_R * 0.5 && player.x < c.x + c.w + PLAYER_R * 0.5) {
+            die("chew");
+            return;
+        }
+    }
+    if (grounded && inAcid(player.x, player.y)) {
+        die("acid");
         return;
     }
     const goal = level.goal;
-    if (dist(player, goal) < GOAL_REACH && (goal.kind !== "basket" || !grounded)) {
+    if (dist(player, goal) < GOAL_REACH && (!GOAL_STYLE[goal.kind].needsJump || !grounded)) {
         finishLevel(goal.x, goal.y - 20);
+    }
+}
+
+// Købmanden fanger majskolben og sætter den tilbage på hylden. Det koster ikke et liv.
+function backOnShelf() {
+    sfx.shelf();
+    burst(player.x, player.y, 14, ["#facc15", "#fde68a"], 3);
+    say(grocer, "Tilbage på hylden med dig!");
+    player.x = level.start.x;
+    player.y = level.start.y;
+    player.jumpT = 0;
+    player.z = 0;
+    grocer.x = grocer.home.x;
+    grocer.y = grocer.home.y;
+    grocer.vx = 0;
+    grocer.vy = 0;
+    grocer.wait = GROCER_WAIT_FRAMES;
+    banner = { title: "Fanget af købmanden!", sub: "Tilbage på hylden…", t: 110 };
+    shake = 4;
+}
+
+/* Lillesøster går rundt langs kanten af et møbel, som et barn der holder fast. */
+
+function babyRect(f) {
+    return { x: f.x - BABY_GAP, y: f.y - BABY_GAP, w: f.w + BABY_GAP * 2, h: f.h + BABY_GAP * 2 };
+}
+
+function perimeterLength(r) {
+    return 2 * (r.w + r.h);
+}
+
+// Et punkt på kanten, hvor t er afstanden med uret fra øverste venstre hjørne.
+function perimeterPoint(r, t) {
+    const length = perimeterLength(r);
+    t = ((t % length) + length) % length;
+    if (t < r.w) return { x: r.x + t, y: r.y };
+    t -= r.w;
+    if (t < r.h) return { x: r.x + r.w, y: r.y + t };
+    t -= r.h;
+    if (t < r.w) return { x: r.x + r.w - t, y: r.y + r.h };
+    t -= r.w;
+    return { x: r.x, y: r.y + r.h - t };
+}
+
+// Det sted på kanten, der er tættest på et punkt.
+function perimeterParam(r, p) {
+    const x = clamp(p.x, r.x, r.x + r.w);
+    const y = clamp(p.y, r.y, r.y + r.h);
+    const top = y - r.y;
+    const right = r.x + r.w - x;
+    const bottom = r.y + r.h - y;
+    const left = x - r.x;
+    const least = Math.min(top, right, bottom, left);
+    if (least === top) return x - r.x;
+    if (least === right) return r.w + (y - r.y);
+    if (least === bottom) return r.w + r.h + (r.x + r.w - x);
+    return 2 * r.w + r.h + (r.y + r.h - y);
+}
+
+function distToRect(p, r) {
+    const dx = Math.max(r.x - p.x, 0, p.x - (r.x + r.w));
+    const dy = Math.max(r.y - p.y, 0, p.y - (r.y + r.h));
+    return Math.hypot(dx, dy);
+}
+
+function makeBaby(index) {
+    const b = { state: "cruise", furn: index, t: 0, x: 0, y: 0, walk: 0, crawlT: 0, say: null, sayT: 0, nextLine: 180 };
+    const r = babyRect(furniture[index]);
+    b.t = perimeterParam(r, player);
+    placeBabyOnEdge(b);
+    return b;
+}
+
+function placeBabyOnEdge(b) {
+    const p = perimeterPoint(babyRect(furniture[b.furn]), b.t);
+    b.x = clamp(p.x, BABY_R + 8, WORLD_W - BABY_R - 8);
+    b.y = clamp(p.y, BABY_R + 8, WORLD_H - BABY_R - 8);
+}
+
+function updateBaby() {
+    if (!baby) return;
+    if (baby.sayT > 0) baby.sayT--;
+    if (levelFrame < BOY_WAIT_FRAMES) return;
+    if (--baby.nextLine <= 0) {
+        say(baby, pick(BABY_LINES));
+        baby.nextLine = rand(200, 360);
+    }
+    baby.walk += 0.25;
+
+    if (baby.state === "crawl") {
+        // Hun kravler langsomt over gulvet hen til det næste møbel.
+        baby.crawlT++;
+        const target = perimeterPoint(babyRect(furniture[baby.crawlTo]), baby.crawlParam);
+        const dx = target.x - baby.x;
+        const dy = target.y - baby.y;
+        const d = Math.hypot(dx, dy);
+        if (d < BABY_CRAWL_SPEED + 1 || baby.crawlT > 600) {
+            baby.state = "cruise";
+            baby.furn = baby.crawlTo;
+            baby.t = baby.crawlParam;
+            placeBabyOnEdge(baby);
+            return;
+        }
+        baby.x += (dx / d) * BABY_CRAWL_SPEED;
+        baby.y += (dy / d) * BABY_CRAWL_SPEED;
+        pushOut(baby, BABY_R);
+        return;
+    }
+
+    // Skal hun over til et andet møbel, der er tættere på popcornen?
+    if (levelFrame % 45 === 0) {
+        let best = baby.furn;
+        let bestDist = distToRect(player, babyRect(furniture[baby.furn]));
+        furniture.forEach((f, i) => {
+            const d = distToRect(player, babyRect(f));
+            if (d < bestDist - 80) {
+                best = i;
+                bestDist = d;
+            }
+        });
+        if (best !== baby.furn) {
+            baby.state = "crawl";
+            baby.crawlTo = best;
+            baby.crawlParam = perimeterParam(babyRect(furniture[best]), baby);
+            baby.crawlT = 0;
+            say(baby, "Gaga!");
+            return;
+        }
+    }
+
+    // Gå langs kanten den korteste vej hen mod popcornen.
+    const r = babyRect(furniture[baby.furn]);
+    const length = perimeterLength(r);
+    let diff = perimeterParam(r, player) - baby.t;
+    if (diff > length / 2) diff -= length;
+    if (diff < -length / 2) diff += length;
+    baby.t += Math.sign(diff) * Math.min(Math.abs(diff), BABY_CRUISE_SPEED);
+    placeBabyOnEdge(baby);
+}
+
+function updateGrocer() {
+    if (!grocer) return;
+    if (grocer.sayT > 0) grocer.sayT--;
+    if (grocer.wait > 0) {
+        grocer.wait--;
+        return;
+    }
+    if (levelFrame % 8 === 0) updateFlow();
+    const target = chaseTarget(grocer, 20);
+    const dx = target.x - grocer.x;
+    const dy = target.y - grocer.y;
+    const d = Math.hypot(dx, dy) || 1;
+    grocer.vx += ((dx / d) * GROCER_SPEED - grocer.vx) * 0.25;
+    grocer.vy += ((dy / d) * GROCER_SPEED - grocer.vy) * 0.25;
+    grocer.x += grocer.vx;
+    grocer.y += grocer.vy;
+    pushOut(grocer, 20);
+    if (Math.abs(grocer.vx) > 0.3) grocer.face = Math.sign(grocer.vx);
+    grocer.walk += 0.3;
+    if (--grocer.nextLine <= 0) {
+        say(grocer, pick(GROCER_LINES));
+        grocer.nextLine = rand(240, 400);
     }
 }
 
 function updatePlayer() {
     const input = inputVector();
+    const speed = level.playerSpeed || PLAYER_SPEED;
     player.moving = input.x !== 0 || input.y !== 0;
-    player.x += input.x * PLAYER_SPEED;
-    player.y += input.y * PLAYER_SPEED;
+    player.x += input.x * speed;
+    player.y += input.y * speed;
     if (input.x !== 0) player.face = Math.sign(input.x);
     if (player.moving) player.walk += 0.35;
     pushOut(player, PLAYER_R);
@@ -1336,11 +1657,14 @@ function updateMovers() {
 }
 
 function updateDyingTopdown() {
-    if (deathCause === "lava") {
+    if (deathCause === "acid") {
         player.scale = Math.max(0, player.scale - 0.015);
         if (ticks % 4 === 0) {
-            particles.push({ x: player.x + rand(-12, 12), y: player.y, vx: rand(-0.4, 0.4), vy: -1.5, life: 40, size: rand(5, 9), color: "rgba(120,113,108,0.7)" });
+            particles.push({ x: player.x + rand(-12, 12), y: player.y, vx: rand(-0.4, 0.4), vy: -1.5, life: 40, size: rand(5, 9), color: "rgba(190,242,100,0.7)" });
         }
+    } else if (deathCause === "customer" || deathCause === "cart") {
+        // Trådt flad som en pandekage.
+        player.squash = Math.max(0.25, (player.squash || 1) - 0.12);
     } else {
         player.alpha = Math.max(0, player.alpha - 0.025);
         player.scale = Math.max(0.2, player.scale - 0.01);
@@ -1350,7 +1674,7 @@ function updateDyingTopdown() {
 // Afstand fra popcornen til hvert felt, så drengen kan finde vej rundt om møblerne.
 function updateFlow() {
     flow.fill(-1);
-    if (!boy) return;
+    if (!boy && !grocer) return;
     const startCol = clamp(Math.floor(player.x / CELL), 0, COLS - 1);
     const startRow = clamp(Math.floor(player.y / CELL), 0, ROWS - 1);
     const queue = [cellIndex(startCol, startRow)];
@@ -1383,10 +1707,10 @@ function clearPath(from, to, r) {
     return true;
 }
 
-function chaseTarget() {
-    if (clearPath(boy, player, BOY_R - 4)) return player;
-    const col = clamp(Math.floor(boy.x / CELL), 0, COLS - 1);
-    const row = clamp(Math.floor(boy.y / CELL), 0, ROWS - 1);
+function chaseTarget(chaser, radius) {
+    if (clearPath(chaser, player, radius - 4)) return player;
+    const col = clamp(Math.floor(chaser.x / CELL), 0, COLS - 1);
+    const row = clamp(Math.floor(chaser.y / CELL), 0, ROWS - 1);
     const here = flow[cellIndex(col, row)];
     let best = null;
     let bestValue = here >= 0 ? here : Infinity;
@@ -1435,7 +1759,7 @@ function updateBoy() {
     }
 
     if (levelFrame % 8 === 0) updateFlow();
-    const target = chaseTarget();
+    const target = chaseTarget(boy, BOY_R);
     const dx = target.x - boy.x;
     const dy = target.y - boy.y;
     const d = Math.hypot(dx, dy) || 1;
@@ -1990,8 +2314,36 @@ function drawText(text, x, y, size, color, outline = "rgba(0,0,0,0.75)") {
     ctx.fillText(text, x, y);
 }
 
+function drawTooth(x, y, w, h, color = "#fffbeb") {
+    ctx.fillStyle = "#d6d3d1";
+    roundRect(x, y, w, h, Math.min(14, w / 3));
+    ctx.fill();
+    ctx.fillStyle = color;
+    roundRect(x + 3, y + 3, w - 6, h - 6, Math.min(12, w / 3));
+    ctx.fill();
+}
+
+// En række tænder i overmunden eller undermunden. side er 1 for oppe og -1 for nede.
+function drawTeethRow(f, side) {
+    // Gummen fylder ud, og tænderne sidder langs kanten ind mod munden.
+    ctx.fillStyle = "#be123c";
+    ctx.fillRect(f.x, f.y, f.w, f.h);
+    const toothH = 64;
+    const gumY = side > 0 ? f.y + f.h - toothH - 20 : f.y + toothH;
+    ctx.fillStyle = "#e11d48";
+    ctx.fillRect(f.x, gumY, f.w, 20);
+    for (let x = f.x + 4; x < f.x + f.w; x += 58) {
+        const toothY = side > 0 ? f.y + f.h - toothH : f.y;
+        drawTooth(x, toothY, 52, toothH);
+    }
+}
+
 function drawFurniture(f) {
     const style = FURNITURE_STYLE[f.kind];
+    if (style.teeth) {
+        drawTeethRow(f, style.teeth);
+        return;
+    }
     ctx.fillStyle = "rgba(0, 0, 0, 0.25)";
     roundRect(f.x + 6, f.y + 8, f.w, f.h, 10);
     ctx.fill();
@@ -2020,11 +2372,13 @@ function drawFurniture(f) {
     }
 }
 
-function drawLavaRect(r) {
-    ctx.fillStyle = "rgba(251, 146, 60, 0.22)";
+const ACID = { glow: "rgba(190, 242, 100, 0.25)", base: "#4d7c0f", light: "#d9f99d", mid: "#a3e635", crust: "#365314" };
+
+function drawAcidRect(r) {
+    ctx.fillStyle = ACID.glow;
     roundRect(r.x - 9, r.y - 9, r.w + 18, r.h + 18, 16);
     ctx.fill();
-    ctx.fillStyle = "#c2410c";
+    ctx.fillStyle = ACID.base;
     ctx.fillRect(r.x, r.y, r.w, r.h);
 
     ctx.save();
@@ -2041,11 +2395,13 @@ function drawLavaRect(r) {
         const size = 8 + (i % 4) * 5;
         const x = vertical ? r.x + across : r.x + along;
         const y = vertical ? r.y + along : r.y + across;
-        ellipse(x, y, size * (vertical ? 0.8 : 1.4), size * (vertical ? 1.4 : 0.8), i % 3 === 0 ? "#fde047" : "#fb923c");
+        // Bobler, der popper op i syren.
+        const bubble = Math.abs(Math.sin(ticks * 0.06 + i * 1.7));
+        ellipse(x, y, size * 0.6 * bubble + 2, size * 0.6 * bubble + 2, i % 3 === 0 ? ACID.light : ACID.mid);
     }
     ctx.restore();
 
-    ctx.strokeStyle = "#451a03";
+    ctx.strokeStyle = ACID.crust;
     ctx.lineWidth = 5;
     ctx.strokeRect(r.x, r.y, r.w, r.h);
 }
@@ -2053,11 +2409,85 @@ function drawLavaRect(r) {
 function drawPool(pool) {
     const r = poolRadius(pool);
     if (r < 2) return;
-    ellipse(pool.x, pool.y, r + 9, r + 9, "rgba(251, 146, 60, 0.22)");
-    ellipse(pool.x, pool.y, r, r, "#451a03");
-    ellipse(pool.x, pool.y, r - 4, r - 4, "#ea580c");
-    ellipse(pool.x + Math.sin(ticks * 0.05) * r * 0.2, pool.y, r * 0.55, r * 0.45, "#fb923c");
-    ellipse(pool.x - r * 0.2, pool.y - r * 0.15, r * 0.2, r * 0.15, "#fde047");
+    ellipse(pool.x, pool.y, r + 9, r + 9, ACID.glow);
+    ellipse(pool.x, pool.y, r, r, ACID.crust);
+    ellipse(pool.x, pool.y, r - 4, r - 4, ACID.base);
+    ellipse(pool.x + Math.sin(ticks * 0.05) * r * 0.2, pool.y, r * 0.55, r * 0.45, ACID.mid);
+    ellipse(pool.x - r * 0.2, pool.y - r * 0.15, r * 0.2, r * 0.15, ACID.light);
+}
+
+function drawChomper(c) {
+    const state = chompState(c);
+    const half = (MOUTH_BOTTOM - MOUTH_TOP) / 2;
+    // Kindtænderne stikker altid lidt ind, så man kan se, hvor de bider.
+    const rest = 34;
+    const reach = rest + state.close * (half - rest);
+    ctx.fillStyle = "rgba(127, 29, 29, 0.12)";
+    ctx.fillRect(c.x, MOUTH_TOP, c.w, MOUTH_BOTTOM - MOUTH_TOP);
+    if (state.warning || state.biting) {
+        ctx.fillStyle = state.biting ? "rgba(239, 68, 68, 0.35)" : `rgba(239, 68, 68, ${0.08 + state.close * 0.2})`;
+        ctx.fillRect(c.x, MOUTH_TOP, c.w, MOUTH_BOTTOM - MOUTH_TOP);
+    }
+    // En stor kindtand oppefra og en nedefra, som mødes på midten.
+    drawTooth(c.x, MOUTH_TOP - 90, c.w, 90 + reach + 6, "#fefce8");
+    drawTooth(c.x, MOUTH_BOTTOM - reach - 6, c.w, reach + 96, "#fefce8");
+    if (state.biting) drawText("KNAS!", c.x + c.w / 2, MOUTH_TOP + half, 22, "#fff");
+}
+
+function drawThroat(goal) {
+    const { x, y } = goal;
+    const pulse = 0.5 + 0.5 * Math.sin(ticks * 0.08);
+    ellipse(x, y, 62 + pulse * 6, 90 + pulse * 6, "rgba(28, 5, 5, 0.5)");
+    ellipse(x, y, 48, 76, "#1c0505");
+    // Den lille drøbel hænger ned over svælget.
+    ellipse(x - 10, y - 108, 14, 26, "#f472b6");
+    const bounce = Math.abs(Math.sin(ticks * 0.08)) * 6;
+    drawText("NED HER!", x - 40, y - 150 - bounce, 15, "#fde047");
+}
+
+function drawHole(goal) {
+    const { x, y } = goal;
+    const bounce = drawGoalGlow(x, y);
+    ellipse(x, y, 42, 30, "#831843");
+    ellipse(x, y + 3, 34, 23, "#1c0510");
+    drawText("HOP HER!", x, y - 52 - bounce, 15, "#fde047");
+}
+
+function drawBaby() {
+    if (!baby) return;
+    const crawling = baby.state === "crawl";
+    ellipse(baby.x, baby.y + 14, 16, 6, "rgba(0, 0, 0, 0.3)");
+    if (crawling) {
+        // Kravlende: lav, vrikkende og ufarlig.
+        const wobble = Math.sin(baby.walk * 2) * 0.2;
+        drawEmoji("👶", baby.x, baby.y + 2, 30, wobble);
+        drawText("kravler…", baby.x, baby.y - 24, 11, "#d1fae5");
+    } else {
+        const bob = Math.abs(Math.sin(baby.walk)) * 2;
+        drawEmoji("👶", baby.x, baby.y - 10 - bob, 38);
+        drawEmoji("🤲", baby.x, baby.y + 8, 14);
+    }
+    if (baby.sayT > 0) drawBubble(baby.say, baby.x, baby.y - 50);
+}
+
+function drawGrocer() {
+    if (!grocer) return;
+    ellipse(grocer.x, grocer.y + 18, 22, 8, "rgba(0, 0, 0, 0.3)");
+    const moving = grocer.wait <= 0;
+    const bob = moving ? Math.abs(Math.sin(grocer.walk)) * 4 : 0;
+    const y = grocer.y - 14 - bob;
+    // Et stort grønt forklæde under hovedet viser, at han er købmand.
+    ctx.fillStyle = "#15803d";
+    roundRect(grocer.x - 22, y + 6, 44, 34, 8);
+    ctx.fill();
+    ctx.fillStyle = "#f8fafc";
+    roundRect(grocer.x - 12, y + 12, 24, 22, 4);
+    ctx.fill();
+    drawEmoji("👨", grocer.x, y - 4, 48, 0, grocer.face < 0);
+    drawEmoji("🤲", grocer.x, y + 22, 18);
+    drawText("Købmand", grocer.x, y - 38, 12, "#bbf7d0");
+    if (grocer.wait > 0 && levelFrame > 30) drawText("💤", grocer.x + 26, y - 26, 16, "#fff");
+    if (grocer.sayT > 0) drawBubble(grocer.say, grocer.x, y - 62);
 }
 
 function drawGoalGlow(x, y) {
@@ -2159,7 +2589,10 @@ function drawPopcornBody(x, y, s, face, scared) {
 function heroScared() {
     if (mode === "dying") return true;
     if (boy && !boy.defeated && !boy.gone && dist(player, boy) < 160) return true;
+    if (grocer && grocer.wait <= 0 && dist(player, grocer) < 160) return true;
+    if (baby && baby.state === "cruise" && dist(player, baby) < 110) return true;
     if (level.type === "hand") return handGame.phase !== "dodge" || handGame.hand.state === "drop";
+    if ((level.chompers || []).some((c) => chompState(c).warning && Math.abs(player.x - c.x - c.w / 2) < c.w)) return true;
     return movers.some((m) => dist(player, m) < 90);
 }
 
@@ -2176,6 +2609,11 @@ function drawPlayer() {
     const bodyY = player.y - z - 6 - bob;
     ctx.translate(player.x, bodyY);
     if (player.rot) ctx.rotate(player.rot);
+    if (player.squash) {
+        // Flad som en pandekage, men med fødderne stadig på jorden.
+        ctx.translate(0, 20 * (1 - player.squash));
+        ctx.scale(1 + (1 - player.squash) * 0.9, player.squash);
+    }
     const stride = player.moving && z === 0 ? Math.sin(player.walk) * 3.5 : 0;
     const feet = level.hero === "cob" ? "#4d7c0f" : "#ea580c";
     const footY = (level.hero === "cob" ? 22 : 17) * s;
@@ -2314,22 +2752,28 @@ function drawTopdownWorld() {
     ctx.drawImage(floors[level.floor], 0, 0);
     if (level.rivers) {
         for (const pool of level.pools) drawPool(pool);
-        for (const river of level.rivers) drawLavaRect(river);
+        for (const river of level.rivers) drawAcidRect(river);
     }
     for (const f of furniture) drawFurniture(f);
-    if (level.goal.kind === "basket") drawBasket(level.goal);
-    else drawBag(level.goal);
+    const goal = level.goal;
+    if (goal.kind === "basket") drawBasket(goal);
+    else if (goal.kind === "throat") drawThroat(goal);
+    else if (goal.kind === "hole") drawHole(goal);
+    else drawBag(goal);
     for (const bomb of bombsOut) drawBomb(bomb);
 
     // Den, der står længst nede, tegnes sidst, så de dækker hinanden rigtigt.
     const actors = [...movers.map((m) => ({ y: m.y, draw: () => drawMover(m) })), { y: player.y, draw: drawPlayer }];
     if (boy) actors.push({ y: boy.y, draw: drawBoy });
+    if (grocer) actors.push({ y: grocer.y, draw: drawGrocer });
+    if (baby) actors.push({ y: baby.y, draw: drawBaby });
     actors.sort((a, b) => a.y - b.y);
     for (const actor of actors) actor.draw();
+    // Kindtænderne bider ned over popcornen.
+    for (const c of level.chompers || []) drawChomper(c);
 
     for (const e of explosions) drawExplosion(e);
-    const goal = level.goal;
-    if (mode === "play" && goal.kind === "basket" && player.jumpT === 0 && dist(player, goal) < 120) {
+    if (mode === "play" && GOAL_STYLE[goal.kind].needsJump && player.jumpT === 0 && dist(player, goal) < 120) {
         drawText("Hop!", player.x, player.y - 52, 20, "#fde047");
     }
 }
@@ -2712,9 +3156,13 @@ function updateCamera() {
 }
 
 function draw() {
+    if (mode === "cutscene") {
+        drawCutscene();
+        return;
+    }
     updateCamera();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = level.floor === "rock" ? "#1a0f0a" : "#2b1a0e";
+    ctx.fillStyle = "#2b1a0e";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
@@ -2733,13 +3181,484 @@ function draw() {
     } else if (level.type === "hand") {
         drawHandHud();
     } else if (mode === "play") {
-        drawPointer(level.goal, level.goal.kind === "basket" ? "🧺" : "🍿", "rgba(250, 204, 21, 0.9)");
+        drawPointer(level.goal, GOAL_STYLE[level.goal.kind].icon, "rgba(250, 204, 21, 0.9)");
+        if (grocer) drawPointer(grocer, "👨", "rgba(34, 197, 94, 0.9)");
         if (boy && !boy.defeated && !boy.gone) drawPointer(boy, "👦", "rgba(239, 68, 68, 0.9)");
     }
     drawBoyHearts();
     drawBanner();
     drawJoystick();
 }
+
+/* ---------- Små film mellem banerne ---------- */
+
+const SHOT_FRAMES = 240;
+const SCENE_W = 800;
+const SCENE_H = 450;
+
+function playCutscene(name, onDone) {
+    const shots = CUTSCENES[name];
+    if (!shots) {
+        onDone();
+        return;
+    }
+    overlay.hidden = true;
+    document.body.classList.remove("playing");
+    document.body.classList.add("cutscene");
+    joy.id = null;
+    cutscene = { shots, index: 0, t: 0, onDone };
+    mode = "cutscene";
+    startShot();
+}
+
+function startShot() {
+    cutscene.t = 0;
+    const shot = cutscene.shots[cutscene.index];
+    if (shot.sound) shot.sound();
+}
+
+function stepCutscene() {
+    cutscene.t++;
+    const shot = cutscene.shots[cutscene.index];
+    if (cutscene.t >= (shot.frames || SHOT_FRAMES)) advanceCutscene(true);
+}
+
+// Et tryk springer til næste billede, men ikke lige når det er startet.
+function advanceCutscene(auto = false) {
+    if (!cutscene || (!auto && cutscene.t < 15)) return;
+    cutscene.index++;
+    if (cutscene.index >= cutscene.shots.length) {
+        endCutscene();
+        return;
+    }
+    startShot();
+}
+
+function skipCutscene() {
+    if (cutscene) endCutscene();
+}
+
+function endCutscene() {
+    const done = cutscene.onDone;
+    cutscene = null;
+    document.body.classList.remove("cutscene");
+    done();
+}
+
+function wrapText(text, maxWidth) {
+    const words = text.split(" ");
+    const lines = [];
+    let current = "";
+    for (const word of words) {
+        const next = current ? `${current} ${word}` : word;
+        if (ctx.measureText(next).width > maxWidth && current) {
+            lines.push(current);
+            current = word;
+        } else {
+            current = next;
+        }
+    }
+    if (current) lines.push(current);
+    return lines;
+}
+
+function drawCutscene() {
+    const shot = cutscene.shots[cutscene.index];
+    const t = cutscene.t;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = "#0c0604";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+
+    const captionH = 130;
+    const s = Math.min(viewW / SCENE_W, (viewH - captionH) / SCENE_H);
+    const ox = (viewW - SCENE_W * s) / 2;
+    const oy = Math.max(10, (viewH - captionH - SCENE_H * s) / 2);
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.scale(s, s);
+    ctx.beginPath();
+    ctx.rect(0, 0, SCENE_W, SCENE_H);
+    ctx.clip();
+    shot.draw(t);
+    ctx.restore();
+
+    // Fortællingen står under billedet.
+    const size = 22;
+    ctx.font = `800 ${size}px system-ui, -apple-system, "Segoe UI", Arial, sans-serif`;
+    const lines = wrapText(shot.text, Math.min(viewW - 40, 720));
+    const textY = oy + SCENE_H * s + 30;
+    ctx.globalAlpha = Math.min(1, t / 15);
+    lines.forEach((text, i) => drawText(text, viewW / 2, textY + i * (size + 8), size, "#fff"));
+    ctx.globalAlpha = 1;
+    const dots = cutscene.shots.map((_, i) => (i === cutscene.index ? "●" : "○")).join(" ");
+    drawText(dots, viewW / 2, viewH - 20, 12, "#fde047");
+    drawText("Tryk for at fortsætte ▶", viewW - 110, viewH - 20, 12, "#d6d3d1");
+
+    if (t < 12) {
+        ctx.fillStyle = `rgba(12, 6, 4, ${1 - t / 12})`;
+        ctx.fillRect(0, 0, viewW, viewH);
+    }
+}
+
+const ease = (t, duration) => {
+    const k = clamp(t / duration, 0, 1);
+    return k * k * (3 - 2 * k);
+};
+
+function sceneShop() {
+    ctx.fillStyle = "#fef9c3";
+    ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+    ctx.fillStyle = "#e5e7eb";
+    ctx.fillRect(0, 330, SCENE_W, 120);
+    ctx.fillStyle = "#a3e635";
+    ctx.fillRect(40, 290, 720, 24);
+    ctx.fillStyle = "#65a30d";
+    ctx.fillRect(40, 314, 720, 10);
+    ["🥕", "🥦", "🥬", "🥕"].forEach((icon, i) => drawEmoji(icon, 90 + i * 70, 260, 54));
+    ["🥬", "🥦", "🥕", "🥦"].forEach((icon, i) => drawEmoji(icon, 510 + i * 70, 260, 54));
+}
+
+function sceneKitchen() {
+    ctx.fillStyle = "#fef3c7";
+    ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+    ctx.strokeStyle = "rgba(180, 140, 80, 0.3)";
+    ctx.lineWidth = 2;
+    for (let x = 0; x < SCENE_W; x += 44) line(x, 0, x, 340);
+    for (let y = 0; y < 340; y += 44) line(0, y, SCENE_W, y);
+    ctx.fillStyle = "#a8a29e";
+    ctx.fillRect(0, 340, SCENE_W, 14);
+    ctx.fillStyle = "#b45309";
+    ctx.fillRect(0, 354, SCENE_W, 100);
+}
+
+function sceneLivingRoom() {
+    ctx.fillStyle = "#c98b4f";
+    ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+    ctx.fillStyle = "rgba(90, 50, 20, 0.35)";
+    for (let y = 0; y < SCENE_H; y += 36) ctx.fillRect(0, y, SCENE_W, 2);
+}
+
+function sceneStomach() {
+    ctx.fillStyle = "#be185d";
+    ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+    ctx.strokeStyle = "rgba(131, 24, 67, 0.55)";
+    ctx.lineWidth = 8;
+    for (let y = 0; y < SCENE_H; y += 46) {
+        ctx.beginPath();
+        for (let x = 0; x <= SCENE_W; x += 20) ctx.lineTo(x, y + Math.sin(x * 0.012 + y) * 14);
+        ctx.stroke();
+    }
+}
+
+function drawCutscenePopper(x, y, s, shakeAmount = 0) {
+    ctx.save();
+    ctx.translate(x + rand(-shakeAmount, shakeAmount), y);
+    ctx.scale(s, s);
+    ctx.fillStyle = "#b91c1c";
+    roundRect(-55, -52, 110, 46, 6);
+    ctx.fill();
+    drawText("POP", 0, -29, 18, "#fde047", "#7f1d1d");
+    ctx.fillStyle = "rgba(186, 230, 253, 0.6)";
+    ctx.fillRect(-50, -140, 100, 88);
+    for (let i = 0; i < 14; i++) ellipse(-40 + (i % 7) * 13, -62 - Math.floor(i / 7) * 12, 7, 7, "#fffaf0");
+    ctx.strokeStyle = "#7f1d1d";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(-50, -140, 100, 88);
+    ctx.fillStyle = "#dc2626";
+    ctx.beginPath();
+    ctx.moveTo(-60, -140);
+    ctx.lineTo(60, -140);
+    ctx.lineTo(40, -170);
+    ctx.lineTo(-40, -170);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+}
+
+function sparkles(t, cx, cy, r) {
+    for (let i = 0; i < 6; i++) {
+        const angle = t * 0.03 + (i * TAU) / 6;
+        drawEmoji("✨", cx + Math.cos(angle) * r, cy + Math.sin(angle) * r * 0.6, 26);
+    }
+}
+
+const CUTSCENES = {
+    intro: [
+        {
+            text: "I et supermarked lå en lille majskolbe på hylden med grøntsager.",
+            draw: (t) => {
+                sceneShop();
+                drawCobBody(400, 240 - Math.abs(Math.sin(t * 0.06)) * 6, 2.6, 1, false);
+            },
+        },
+        {
+            text: "Den drømte om at blive til en popcorn! 🍿",
+            draw: (t) => {
+                sceneShop();
+                drawCobBody(400, 240, 2.6, 1, false);
+                const grow = ease(t, 60);
+                ellipse(450, 170, 8 * grow, 8 * grow, "#fff");
+                ellipse(480, 140, 13 * grow, 13 * grow, "#fff");
+                ellipse(570, 95, 80 * grow, 62 * grow, "#fff");
+                if (grow > 0.9) drawPopcornBody(570, 95 + Math.sin(t * 0.08) * 4, 2, 1, false);
+            },
+        },
+        {
+            text: "Men først skulle den hoppe ned i en indkøbskurv… og passe på købmanden!",
+            draw: (t) => {
+                sceneShop();
+                const k = ease(t, 90);
+                drawEmoji("🧺", 620, 370, 120);
+                drawCobBody(400 + (600 - 400) * k, 240 + (330 - 240) * k - Math.sin(Math.PI * k) * 140, 2.2, 1, false);
+                const peek = ease(t - 90, 40);
+                drawEmoji("👨", 60 + peek * 80, 330, 110);
+                if (peek > 0.9) drawBubble("Hov! Stop, lille majs!", 170, 250);
+            },
+        },
+    ],
+    afterShop: [
+        {
+            text: "Majskolben blev købt og kørte med hjem i bilen.",
+            draw: (t) => {
+                ctx.fillStyle = "#7dd3fc";
+                ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+                ellipse(150 + t * 0.2, 80, 60, 24, "#fff");
+                ellipse(560 - t * 0.1, 120, 70, 26, "#fff");
+                ellipse(400, 380, 600, 120, "#4ade80");
+                ctx.fillStyle = "#57534e";
+                ctx.fillRect(0, 330, SCENE_W, 70);
+                ctx.fillStyle = "#fde047";
+                for (let x = -((t * 6) % 80); x < SCENE_W; x += 80) ctx.fillRect(x, 362, 40, 6);
+                drawEmoji("🚗", 900 - ease(t, 200) * 600, 310 + Math.sin(t * 0.4) * 2, 150);
+            },
+        },
+        {
+            text: "Men i køkkenet var der mange andre majskolber… og kun én kunne blive til popcorn!",
+            draw: (t) => {
+                sceneKitchen();
+                drawCutscenePopper(690, 340, 1.2);
+                const bands = ["#dc2626", "#2563eb", "#16a34a", "#111827"];
+                bands.forEach((band, i) => {
+                    const x = 110 + i * 140;
+                    const y = 290 - Math.abs(Math.sin(t * 0.08 + i)) * 8;
+                    drawCobBody(x, y, 2.1, i === 0 ? 1 : -1, false);
+                    ctx.fillStyle = band;
+                    ctx.fillRect(x - 25, y - 38, 50, 8);
+                });
+                if (t > 100) drawText("KAMP!", 400, 90, 60, "#fde047");
+            },
+        },
+    ],
+    afterFight: [
+        {
+            text: "Majskolben hoppede ned i majspopperen…",
+            draw: (t) => {
+                sceneKitchen();
+                const k = ease(t, 80);
+                if (k < 1) drawCobBody(400, -40 + k * 220, 1.8, 1, false);
+                drawCutscenePopper(400, 340, 1.6);
+            },
+        },
+        {
+            text: "POP! POP! POP!",
+            sound: () => sfx.pops(),
+            draw: (t) => {
+                sceneKitchen();
+                drawCutscenePopper(400, 340, 1.6, 4);
+                for (let i = 0; i < 18; i++) {
+                    const life = (t * 1.6 + i * 23) % 120;
+                    const angle = -Math.PI / 2 + Math.sin(i * 2.3) * 1.1;
+                    const x = 400 + Math.cos(angle) * life * 2.4;
+                    const y = 80 + Math.sin(angle) * life * 2 + life * life * 0.012;
+                    ellipse(x, y, 9, 9, "#fffaf0");
+                }
+                if (t % 40 < 25) drawText("POP!", 230 + (Math.floor(t / 40) % 3) * 170, 120, 44, "#fde047");
+            },
+        },
+        {
+            text: "…og blev til en lille popcorn! 🍿",
+            draw: (t) => {
+                sceneKitchen();
+                const grow = 1 + ease(t, 40) * 2.2;
+                drawPopcornBody(400, 210, grow, 1, false);
+                sparkles(t, 400, 210, 150);
+            },
+        },
+    ],
+    afterHand: [
+        {
+            text: "Popcornen landede på gulvet. Puha, den slap fri!",
+            draw: (t) => {
+                sceneLivingRoom();
+                const bounce = Math.abs(Math.cos(t * 0.09)) * 160 * Math.exp(-t / 70);
+                ellipse(400, 345, 50, 14, "rgba(0, 0, 0, 0.3)");
+                drawPopcornBody(400, 300 - bounce, 2.4, 1, false);
+            },
+        },
+        {
+            text: "Men så kom drengen og hans lillesøster! De var begge sultne…",
+            draw: (t) => {
+                sceneLivingRoom();
+                drawPopcornBody(220, 290, 2.2, 1, true);
+                const step = ease(t, 120);
+                drawEmoji("👦", 760 - step * 200, 240, 200);
+                drawEmoji("👶", 460 + Math.sin(t * 0.1) * 6, 360 - step * 10, 90);
+                if (step > 0.8) drawBubble("Popcorn! Nam nam!", 560, 110);
+            },
+        },
+        {
+            text: "Løb hjem til popcornposen! Du har 5 bomber, hvis drengen kommer for tæt på.",
+            draw: (t) => {
+                sceneLivingRoom();
+                ctx.save();
+                ctx.translate(140, 280);
+                ctx.scale(2.5, 2.5);
+                drawBag({ x: 0, y: 0 });
+                ctx.restore();
+                drawPopcornBody(480 - ease(t, 150) * 200, 290 - Math.abs(Math.sin(t * 0.3)) * 10, 2, -1, true);
+                drawEmoji("💣", 650, 330, 60);
+            },
+        },
+    ],
+    afterBoy: [
+        {
+            text: "Popcornen nåede hjem i posen. Endelig i sikkerhed…",
+            draw: (t) => {
+                sceneLivingRoom();
+                ctx.save();
+                ctx.translate(400, 300);
+                ctx.scale(4, 4);
+                drawBag({ x: 0, y: 0 });
+                ctx.restore();
+                drawPopcornBody(400, 130, 1.6, 1, false);
+                drawText("Z z z", 470 + Math.sin(t * 0.05) * 6, 90 - (t % 60) * 0.4, 22, "#fff");
+            },
+        },
+        {
+            text: "Men så tog drengen posen…",
+            draw: (t) => {
+                sceneLivingRoom();
+                const lift = ease(t, 120);
+                drawEmoji("😋", 640, 200, 220);
+                ctx.save();
+                ctx.translate(300 + lift * 120, 300 - lift * 140);
+                ctx.rotate(lift * 0.9);
+                ctx.scale(3, 3);
+                drawBag({ x: 0, y: 0 });
+                ctx.restore();
+                drawEmoji("✋", 330 + lift * 120, 360 - lift * 140, 90);
+            },
+        },
+        {
+            text: "…og hældte popcornen lige op i munden! 😱",
+            draw: (t) => {
+                ctx.fillStyle = "#fde68a";
+                ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+                drawEmoji("😮", 400, 330, 340);
+                for (let i = 0; i < 6; i++) {
+                    const y = ((t * 3 + i * 70) % 300) - 60;
+                    drawPopcornBody(380 + Math.sin(i * 2) * 50, y, i === 0 ? 1.8 : 1.2, 1, i === 0);
+                }
+            },
+        },
+    ],
+    afterMouth: [
+        {
+            text: "GLUP! Popcornen blev slugt…",
+            sound: () => sfx.gulp(),
+            draw: (t) => {
+                ctx.fillStyle = "#7f1d1d";
+                ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+                ctx.fillStyle = "#f472b6";
+                roundRect(300, -20, 200, 490, 90);
+                ctx.fill();
+                ctx.fillStyle = "#ec4899";
+                for (let y = -((t * 4) % 60); y < SCENE_H; y += 60) ctx.fillRect(310, y, 180, 8);
+                const y = -60 + ease(t, 160) * 560;
+                ctx.save();
+                ctx.translate(400, y);
+                ctx.rotate(t * 0.08);
+                drawPopcornBody(0, 0, 2.2, 1, true);
+                ctx.restore();
+                drawText("GLUP!", 620, 100, 48, "#fde047");
+            },
+        },
+        {
+            text: "…og landede nede i maven. Pas på den grønne mavesyre!",
+            draw: (t) => {
+                sceneStomach();
+                ctx.fillStyle = ACID.base;
+                ctx.fillRect(0, 360, SCENE_W, 90);
+                for (let i = 0; i < 14; i++) {
+                    const b = Math.abs(Math.sin(t * 0.05 + i));
+                    ellipse(30 + i * 56, 370, 6 + b * 8, 6 + b * 8, ACID.mid);
+                }
+                ellipse(400, 330, 140, 30, "#9d174d");
+                drawPopcornBody(400, 280, 2.2, 1, true);
+            },
+        },
+    ],
+    ending: [
+        {
+            text: "Popcornen hoppede ned i hullet og gled gennem de lange tarme…",
+            draw: (t) => {
+                sceneStomach();
+                ctx.lineCap = "round";
+                ctx.strokeStyle = "#f9a8d4";
+                ctx.lineWidth = 90;
+                ctx.beginPath();
+                for (let x = -40; x <= SCENE_W + 40; x += 20) ctx.lineTo(x, 225 + Math.sin(x * 0.015) * 110);
+                ctx.stroke();
+                const x = -40 + ease(t, 200) * 880;
+                ctx.save();
+                ctx.translate(x, 225 + Math.sin(x * 0.015) * 110);
+                ctx.rotate(t * 0.1);
+                drawPopcornBody(0, 0, 1.6, 1, false);
+                ctx.restore();
+                drawText("Wiiii!", x + 20, 225 + Math.sin(x * 0.015) * 110 - 70, 26, "#fff");
+            },
+        },
+        {
+            text: "…helt ud i den anden ende! PRUUUT! 💨",
+            sound: () => sfx.fart(),
+            draw: (t) => {
+                ctx.fillStyle = "#e0f2fe";
+                ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+                drawEmoji("🍑", 300, 200, 280);
+                for (let i = 0; i < 4; i++) {
+                    const puff = (t * 2 + i * 40) % 160;
+                    ctx.globalAlpha = 1 - puff / 160;
+                    drawEmoji("💨", 460 + puff * 2, 250 + Math.sin(i) * 30, 60 + puff * 0.4);
+                }
+                ctx.globalAlpha = 1;
+                const fly = ease(t - 40, 80);
+                if (t > 40) drawEmoji("💩", 420 + fly * 260, 300 + Math.sin(Math.PI * fly) * -80, 70, fly * 6);
+                drawText("PRUUUT!", 600, 90, 54, "#a16207", "#fff");
+            },
+        },
+        {
+            text: "Nu er popcornen blevet til en brun pølse i toilettet! 💩",
+            sound: () => sfx.splash(),
+            frames: 300,
+            draw: (t) => {
+                ctx.fillStyle = "#bae6fd";
+                ctx.fillRect(0, 0, SCENE_W, SCENE_H);
+                ctx.fillStyle = "#e0f2fe";
+                for (let x = 0; x < SCENE_W; x += 50) {
+                    for (let y = 0; y < SCENE_H; y += 50) {
+                        if ((x + y) % 100 === 0) ctx.fillRect(x, y, 50, 50);
+                    }
+                }
+                drawEmoji("🚽", 400, 260, 300);
+                const drop = ease(t, 50);
+                drawEmoji("💩", 410, 60 + drop * 140 + Math.sin(t * 0.08) * 4 * drop, 90);
+                if (t > 50 && t < 90) drawText("PLASK!", 560, 160, 40, "#0284c7", "#fff");
+                if (t > 110) drawText("SLUT", 400, 60, 60, "#fde047");
+            },
+        },
+    ],
+};
 
 // Spillet tegnes højst 60 gange i sekundet,
 // ellers kører det dobbelt så hurtigt på telefoner med 120 Hz-skærm.
@@ -2761,7 +3680,7 @@ banner = null;
 updateMuteLabel();
 showOverlay({
     title: "Popcorn Spillet",
-    body: "Du er en majskolbe i supermarkedet. Bliv købt, bliv til popcorn, og slip væk fra den sultne dreng!",
+    body: "Du er en majskolbe i supermarkedet. Bliv købt, bliv til popcorn… og find ud af, hvad der sker med popcorn!",
     button: "Start",
     action: () => startGame(0),
     howto: true,

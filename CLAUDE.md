@@ -34,9 +34,10 @@ Der er ingen Node, men Chrome findes: `C:/Program Files/Google/Chrome/Applicatio
 - `samsonsjulekamp`: nisse skyder snebolde mod den onde julemand.
 - `monkeytimer`: abe-runner med bosser.
 - `monkeytimer2`: abe-runner med parallakse, forhindringer, bosser i faser og jungle-musik.
-- `popcornspillet`: en historie i 5 baner med 8 fælles liv. `LEVELS[i].type` bestemmer, hvilken motor der kører (`stepTopdown`/`stepFight`/`stepHand` og de tilsvarende draw-funktioner):
-  1. `topdown`: majskolben i supermarkedet undviger kunder og vogne (`movers`) og skal *hoppe* ned i kurven.
+- `popcornspillet`: en historie i 6 baner med 8 fælles liv og små film (`CUTSCENES`, tegnet på en scene på 800×450) før første bane og efter hver bane (`cutsceneAfter`). `LEVELS[i].type` bestemmer, hvilken motor der kører (`stepTopdown`/`stepFight`/`stepHand` og de tilsvarende draw-funktioner). `GOAL_STYLE` siger, om målet kræver et hop.
+  1. `topdown`: majskolben i supermarkedet undviger kunder og vogne (`movers`, som træder på en og koster et liv). Købmanden (`grocer`) jager og sætter majskolben tilbage ved start uden at tage et liv. Man skal *hoppe* ned i kurven.
   2. `fight`: kampspil set fra siden mod 3 majskolber (`OPPONENTS`) med slag, spark og majskorn. Bagefter hopper man i majspopperen. `fightRound` bevares, når man dør.
   3. `hand`: popcornen undviger en hånd i en skål 7 gange, bliver så fanget og vrikker sig fri med Hop.
-  4. `topdown`: popcornen (5 bomber) løber fra en langsom dreng (10 liv, en bombe tager 2) hen til posen. Drengen finder vej rundt om møblerne med BFS på et gitter på 50 px.
-  5. `topdown`: lavabane med floder og pulserende pøler.
+  4. `topdown`: popcornen (5 bomber) løber fra en langsom dreng (10 liv, en bombe tager 2) hen til posen. Drengen og købmanden finder vej med BFS på et gitter på 50 px (`chaseTarget`). Lillesøster (`baby`) går kun langs kanten af et møbel og kravler til et andet. Hun kan kun fange, når hun står.
+  5. `topdown`: munden, hvor kindtænder (`chompers`) bider med faste tider, og man skal ned i svælget.
+  6. `topdown`: maven med floder og pulserende pøler af mavesyre. Man skal hoppe ned i hullet. Slutfilmen ender i toilettet.
