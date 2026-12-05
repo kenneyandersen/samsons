@@ -1,0 +1,1626 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#b45309">
+    <title>Popcorn Spillet</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="../logo/favicon-32.png">
+    <link rel="icon" type="image/svg+xml" href="../logo/favicon.svg">
+    <link rel="apple-touch-icon" href="../logo/apple-touch-icon.png">
+    <style>
+        * { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+        html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
+        body {
+            background: #1c1009;
+            color: #fff;
+            font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        #stage { position: fixed; inset: 0; overflow: hidden; }
+        #gameCanvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+        #hud {
+            position: absolute;
+            top: max(8px, env(safe-area-inset-top));
+            left: max(8px, env(safe-area-inset-left));
+            right: max(8px, env(safe-area-inset-right));
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            pointer-events: none;
+        }
+        .chip {
+            padding: 7px 11px;
+            border-radius: 999px;
+            background: rgba(20, 10, 5, 0.6);
+            font-size: 16px;
+            font-weight: 800;
+            line-height: 1;
+            white-space: nowrap;
+        }
+        #levelChip { color: #fde047; }
+        #pause {
+            width: 48px;
+            height: 48px;
+            border: 0;
+            border-radius: 50%;
+            background: rgba(20, 10, 5, 0.6);
+            color: #fff;
+            font: inherit;
+            font-size: 18px;
+            font-weight: 900;
+            cursor: pointer;
+            pointer-events: auto;
+            touch-action: none;
+        }
+
+        #controls {
+            position: absolute;
+            right: max(14px, env(safe-area-inset-right));
+            bottom: max(16px, env(safe-area-inset-bottom));
+            display: flex;
+            gap: 10px;
+            align-items: flex-end;
+            pointer-events: none;
+        }
+        #controls button {
+            width: clamp(68px, 20vw, 92px);
+            height: clamp(68px, 20vw, 92px);
+            border: 2px solid rgba(255, 255, 255, 0.6);
+            border-radius: 50%;
+            background: rgba(20, 10, 5, 0.38);
+            color: #fff;
+            font: inherit;
+            font-size: 19px;
+            font-weight: 800;
+            pointer-events: auto;
+            touch-action: none;
+        }
+        #controls button:active { background: rgba(253, 224, 71, 0.7); color: #1f2937; }
+        #btnJump { border-color: #fde047; background: rgba(253, 224, 71, 0.85); color: #1f2937; }
+        #btnBomb { font-size: 30px; }
+        body:not(.playing) #controls { display: none; }
+        body.lava-level .bomb-only { display: none; }
+        @media (orientation: portrait) {
+            #controls { bottom: 8vh; bottom: 8dvh; }
+        }
+        @media (hover: hover) and (pointer: fine) {
+            #controls { display: none; }
+        }
+
+        #overlay {
+            position: absolute;
+            inset: 0;
+            display: grid;
+            place-items: safe center;
+            overflow-y: auto;
+            padding: 16px;
+            background: rgba(28, 14, 6, 0.74);
+        }
+        .card { width: 100%; max-width: 440px; text-align: center; }
+        .logo-link { display: block; width: min(46%, 170px); margin: 0 auto 8px; }
+        .logo-link img { display: block; width: 100%; height: auto; }
+        /* Telefon på tværs: start-knappen er vigtigere end logoet. */
+        @media (max-height: 480px) { .logo-link { display: none; } }
+        .card h1 {
+            margin: 0 0 8px;
+            font-size: clamp(38px, 10vmin, 56px);
+            font-weight: 900;
+            line-height: 1.02;
+            letter-spacing: -0.01em;
+        }
+        .card p { margin: 0 0 14px; font-size: 18px; line-height: 1.35; }
+        #howto {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 6px 10px;
+            margin-bottom: 16px;
+            text-align: left;
+            font-size: 15px;
+            line-height: 1.25;
+        }
+        #howto b { color: #fde047; }
+        .primary, .back {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            min-height: 56px;
+            border-radius: 14px;
+            font: inherit;
+            font-size: 20px;
+            font-weight: 800;
+            text-decoration: none;
+            cursor: pointer;
+        }
+        .primary { border: 0; background: #fbbf24; color: #1f2937; }
+        .primary:disabled { opacity: 0.55; }
+        .back { margin-top: 10px; border: 2px solid rgba(255, 255, 255, 0.6); background: none; color: #fff; font-size: 18px; }
+        button:focus-visible, a:focus-visible { outline: 3px solid #fde047; outline-offset: 2px; }
+    </style>
+</head>
+<body>
+    <main id="stage">
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="hud">
+            <button id="pause" type="button" tabindex="-1" aria-label="Pause">II</button>
+            <span id="levelChip" class="chip">Bane 1</span>
+            <span id="livesChip" class="chip">❤️ 8</span>
+            <span id="bombChip" class="chip bomb-only">💣 5</span>
+        </div>
+
+        <div id="controls">
+            <button id="btnBomb" class="bomb-only" type="button" tabindex="-1" aria-label="Læg bombe">💣</button>
+            <button id="btnJump" type="button" tabindex="-1">Hop</button>
+        </div>
+
+        <section id="overlay">
+            <div class="card">
+                <a class="logo-link" href="../"><img src="../logo/header.png" alt="Samsons.dk – alle spil"></a>
+                <h1 id="overlayTitle"></h1>
+                <p id="overlayBody"></p>
+                <div id="howto">
+                    <div><b>Løb</b><br>Piletasterne, eller træk med fingeren</div>
+                    <div><b>Hop</b><br>Mellemrum eller Hop-knappen</div>
+                    <div><b>Bombe</b><br>Tryk B eller 💣 og lok drengen hen til den</div>
+                    <div><b>Drengen</b><br>Han har 10 liv. En bombe tager 2.</div>
+                    <div><b>Lava</b><br>Hop over den!</div>
+                    <div><b>Mål</b><br>Kom hjem i popcornposen</div>
+                </div>
+                <button id="overlayButton" class="primary" type="button"></button>
+                <button id="mute" class="back" type="button">Lyd: til</button>
+                <a class="back" href="../">Tilbage til alle spil</a>
+            </div>
+        </section>
+    </main>
+
+<script>
+"use strict";
+
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+const stage = document.getElementById("stage");
+const overlay = document.getElementById("overlay");
+
+const TAU = Math.PI * 2;
+
+// Banerne er lige store. Kameraet følger popcornen rundt.
+const WORLD_W = 1400;
+const WORLD_H = 900;
+const CELL = 50;
+const COLS = WORLD_W / CELL;
+const ROWS = WORLD_H / CELL;
+
+const START_LIVES = 8;
+const START_BOMBS = 5;
+const BOY_LIVES = 10;
+const BOMB_DAMAGE = 2;
+
+const PLAYER_SPEED = 3.4;
+const PLAYER_R = 17;
+const JUMP_FRAMES = 40;
+const JUMP_HEIGHT = 34;
+
+// Drengen må ikke løbe hurtigt, så han er en del langsommere end popcornen.
+const BOY_SPEED = 2.2;
+const BOY_R = 22;
+const CATCH_DIST = 36;
+const BOY_WAIT_FRAMES = 110;
+const STUN_FRAMES = 130;
+
+const BOMB_FUSE = 80;
+const BOMB_RADIUS = 110;
+const EXPLOSION_FRAMES = 28;
+
+const BAG_REACH = 42;
+const DEATH_FRAMES = 75;
+const LAVA_MARGIN = 7;
+
+const EMOJI_FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+
+const LEVELS = [
+    {
+        name: "Bane 1",
+        title: "Løb fra drengen!",
+        start: { x: 75, y: 825 },
+        bag: { x: 1330, y: 85 },
+        boy: { x: 1050, y: 470 },
+        // Møbler i felter: [kolonne, række, bredde, højde, slags].
+        furniture: [
+            [4, 3, 5, 2, "sofa"],
+            [15, 3, 2, 2, "chair"],
+            [11, 7, 4, 3, "table"],
+            [18, 0, 1, 7, "shelf"],
+            [4, 9, 3, 3, "table"],
+            [9, 14, 4, 1, "tv"],
+            [22, 9, 2, 5, "shelf"],
+            [18, 15, 5, 2, "sofa"],
+            [16, 13, 1, 1, "plant"],
+            [25, 5, 1, 1, "plant"],
+            [1, 6, 1, 1, "plant"],
+        ],
+    },
+    {
+        name: "Bane 2",
+        title: "Hop over lavaen!",
+        start: { x: 90, y: 800 },
+        bag: { x: 1320, y: 100 },
+        boy: null,
+        furniture: [],
+        rivers: [
+            { x: 260, y: 0, w: 80, h: 900 },
+            { x: 540, y: 0, w: 90, h: 900 },
+            { x: 630, y: 400, w: 470, h: 80 },
+            { x: 870, y: 480, w: 80, h: 420 },
+            { x: 1140, y: 0, w: 90, h: 900 },
+        ],
+        // Lavapøler, der vokser og skrumper. Tiderne er i frames.
+        pools: [
+            { x: 140, y: 380, min: 10, max: 70, period: 260, phase: 0 },
+            { x: 440, y: 210, min: 0, max: 78, period: 220, phase: 60 },
+            { x: 440, y: 650, min: 0, max: 78, period: 220, phase: 170 },
+            { x: 770, y: 210, min: 15, max: 85, period: 300, phase: 30 },
+            { x: 1000, y: 250, min: 0, max: 80, period: 240, phase: 140 },
+            { x: 750, y: 700, min: 0, max: 70, period: 200, phase: 90 },
+            { x: 1045, y: 700, min: 0, max: 62, period: 210, phase: 10 },
+            { x: 1310, y: 480, min: 10, max: 85, period: 280, phase: 200 },
+        ],
+    },
+];
+
+const FURNITURE_STYLE = {
+    sofa: { color: "#7c3aed", dark: "#4c1d95", icon: "🛋️" },
+    chair: { color: "#db2777", dark: "#9d174d", icon: "🪑" },
+    table: { color: "#a16207", dark: "#713f12", icon: "🍕" },
+    shelf: { color: "#78350f", dark: "#451a03", icon: "📚" },
+    tv: { color: "#1f2937", dark: "#030712", icon: "📺" },
+    plant: { color: "#166534", dark: "#14532d", icon: "🪴" },
+};
+
+const BOY_LINES = ["Kom her, popcorn!", "Jeg er så sulten!", "Nam nam nam!", "Stop, popcorn!", "Du er min snack!"];
+
+/* ---------- Tilstand ---------- */
+
+let viewW = 800;
+let viewH = 500;
+let renderScale = 1;
+let cssScale = 1;
+let camX = 0;
+let camY = 0;
+
+let mode = "menu"; // menu, play, dying, done, paused, over
+let resumeMode = "play";
+let ticks = 0;
+let levelIndex = 0;
+let level = LEVELS[0];
+let lives = START_LIVES;
+let bombs = START_BOMBS;
+let player;
+let boy;
+let bombsOut = [];
+let explosions = [];
+let particles = [];
+let effects = [];
+let furniture = [];
+let blocked = new Uint8Array(COLS * ROWS);
+let flow = new Int16Array(COLS * ROWS);
+let levelFrame = 0;
+let banner = null;
+let deathTimer = 0;
+let deathCause = "";
+let shake = 0;
+const floors = [];
+
+const keys = new Set();
+const joy = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
+let touchSeen = false;
+
+const rand = (min, max) => min + Math.random() * (max - min);
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const cellIndex = (col, row) => row * COLS + col;
+const inGrid = (col, row) => col >= 0 && row >= 0 && col < COLS && row < ROWS;
+
+/* ---------- Lyd ---------- */
+
+const MUTED_KEY = "popcorn-spillet-muted";
+const MASTER_VOLUME = 0.8;
+const MUSIC_VOLUME = 0.5;
+const audio = { context: null, master: null, musicBus: null, noise: null, muted: false };
+const music = { step: 0, next: 0 };
+
+try {
+    audio.muted = localStorage.getItem(MUTED_KEY) === "1";
+} catch {
+    // Uden adgang til lager er lyden bare slået til.
+}
+
+// Browsere tillader først lyd efter et tryk, så den startes fra menuknapperne.
+function initAudio() {
+    if (audio.context) {
+        audio.context.resume();
+        return;
+    }
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+
+    audio.context = new AudioContextClass();
+    audio.master = audio.context.createGain();
+    audio.master.gain.value = audio.muted ? 0 : MASTER_VOLUME;
+    audio.master.connect(audio.context.destination);
+    audio.musicBus = audio.context.createGain();
+    audio.musicBus.gain.value = MUSIC_VOLUME;
+    audio.musicBus.connect(audio.master);
+
+    const length = audio.context.sampleRate;
+    audio.noise = audio.context.createBuffer(1, length, audio.context.sampleRate);
+    const samples = audio.noise.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+        samples[i] = Math.random() * 2 - 1;
+    }
+}
+
+function tone(frequency, duration, { type = "square", volume = 0.08, slideTo = null, delay = 0, bus = null } = {}) {
+    if (!audio.context) return;
+    const start = audio.context.currentTime + delay;
+    const oscillator = audio.context.createOscillator();
+    const gain = audio.context.createGain();
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(frequency, start);
+    if (slideTo) {
+        oscillator.frequency.exponentialRampToValueAtTime(slideTo, start + duration);
+    }
+    gain.gain.setValueAtTime(volume, start);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    oscillator.connect(gain).connect(bus || audio.master);
+    oscillator.start(start);
+    oscillator.stop(start + duration);
+}
+
+function noise(duration, volume, cutoff, { delay = 0, bus = null, highpass = false } = {}) {
+    if (!audio.context) return;
+    const now = audio.context.currentTime + delay;
+    const source = audio.context.createBufferSource();
+    const filter = audio.context.createBiquadFilter();
+    const gain = audio.context.createGain();
+    source.buffer = audio.noise;
+    filter.type = highpass ? "highpass" : "lowpass";
+    filter.frequency.value = cutoff;
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    source.connect(filter).connect(gain).connect(bus || audio.master);
+    source.start(now, Math.random() * 0.5, duration);
+}
+
+const melody = (notes, step, options) =>
+    notes.forEach((note, i) => tone(note, step * 1.6, { ...options, delay: i * step }));
+
+const sfx = {
+    jump: () => {
+        tone(320, 0.18, { type: "triangle", volume: 0.12, slideTo: 760 });
+        noise(0.05, 0.12, 2500, { highpass: true });
+    },
+    land: () => noise(0.06, 0.08, 500),
+    bombDrop: () => tone(180, 0.1, { type: "square", volume: 0.07, slideTo: 140 }),
+    noBombs: () => tone(140, 0.15, { type: "square", volume: 0.05 }),
+    boom: () => {
+        noise(0.7, 0.5, 900);
+        tone(130, 0.5, { type: "sawtooth", volume: 0.14, slideTo: 40 });
+    },
+    boyHurt: () => {
+        tone(560, 0.18, { type: "square", volume: 0.07, slideTo: 300 });
+        tone(560, 0.18, { type: "square", volume: 0.07, slideTo: 280, delay: 0.2 });
+    },
+    boyDefeated: () => melody([523, 466, 392, 330, 262], 0.13, { type: "triangle", volume: 0.12 }),
+    caught: () => {
+        for (let i = 0; i < 3; i++) tone(170, 0.1, { type: "square", volume: 0.09, slideTo: 120, delay: i * 0.13 });
+    },
+    lava: () => {
+        noise(0.9, 0.3, 3000, { highpass: true });
+        tone(420, 0.5, { type: "sawtooth", volume: 0.08, slideTo: 70 });
+    },
+    bag: () => melody([523, 659, 784, 1047, 1319], 0.09, { type: "square", volume: 0.07 }),
+    win: () => melody([523, 659, 784, 659, 784, 1047, 1047], 0.12, { type: "square", volume: 0.07 }),
+    gameOver: () => melody([392, 330, 262, 196], 0.2, { type: "triangle", volume: 0.12 }),
+    go: () => melody([659, 988], 0.09, { type: "square", volume: 0.06 }),
+};
+
+const midiFrequency = (note) => 440 * 2 ** ((note - 69) / 12);
+
+const _ = null;
+const RUN_MELODY = [
+    72, _, 76, 79, 77, _, 76, 74, 72, _, 76, 79, 81, 79, 77, 76,
+    74, _, 77, 81, 79, _, 77, 76, 74, _, 72, 74, 76, _, _, _,
+];
+const RUN_BASS = [48, 53, 50, 55];
+const LAVA_MELODY = [
+    57, _, _, 60, 59, _, 57, _, 55, _, _, 57, 52, _, _, _,
+    57, _, _, 60, 62, _, 60, _, 59, _, 55, _, 57, _, _, _,
+];
+const LAVA_BASS = [45, 41, 43, 40];
+
+function playMusicStep(delay, step, lava) {
+    const bus = audio.musicBus;
+    const notes = lava ? LAVA_MELODY : RUN_MELODY;
+    const note = notes[step % notes.length];
+    if (note) {
+        tone(midiFrequency(note), lava ? 0.32 : 0.17, { type: lava ? "square" : "triangle", volume: lava ? 0.035 : 0.09, delay, bus });
+    }
+    if (step % 4 === 0) {
+        const bass = (lava ? LAVA_BASS : RUN_BASS)[Math.floor(step / 8) % 4];
+        tone(midiFrequency(bass), lava ? 0.6 : 0.28, { type: "triangle", volume: 0.13, delay, bus });
+    }
+    if (!lava && step % 2 === 1) {
+        noise(0.04, 0.05, 7000, { delay, bus, highpass: true });
+    }
+}
+
+// Musikken planlægges lidt forud, så den holder takten, selv om en frame kommer for sent.
+function scheduleMusic() {
+    if (!audio.context) return;
+    const now = audio.context.currentTime;
+    if (mode !== "play") {
+        music.next = now + 0.05;
+        return;
+    }
+    const lava = Boolean(level.rivers);
+    const stepLength = lava ? 0.2 : 0.15;
+    if (music.next < now) music.next = now + 0.05;
+    while (music.next < now + 0.15) {
+        playMusicStep(music.next - now, music.step, lava);
+        music.step++;
+        music.next += stepLength;
+    }
+}
+
+function updateMuteLabel() {
+    const button = document.getElementById("mute");
+    button.textContent = audio.muted ? "Lyd: fra" : "Lyd: til";
+    button.setAttribute("aria-pressed", String(audio.muted));
+}
+
+function toggleMute() {
+    audio.muted = !audio.muted;
+    if (audio.master) {
+        audio.master.gain.value = audio.muted ? 0 : MASTER_VOLUME;
+    }
+    updateMuteLabel();
+    try {
+        localStorage.setItem(MUTED_KEY, audio.muted ? "1" : "0");
+    } catch {
+        // Valget gemmes bare ikke.
+    }
+}
+
+document.getElementById("mute").addEventListener("click", toggleMute);
+
+/* ---------- Skærm ---------- */
+
+function resize() {
+    const cssW = stage.clientWidth;
+    const cssH = stage.clientHeight;
+    cssScale = Math.min(cssW, cssH) / 560;
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    viewW = cssW / cssScale;
+    viewH = cssH / cssScale;
+    renderScale = cssScale * pixelRatio;
+    canvas.width = Math.round(cssW * pixelRatio);
+    canvas.height = Math.round(cssH * pixelRatio);
+}
+
+window.addEventListener("resize", resize);
+
+/* ---------- Styring ---------- */
+
+window.addEventListener("keydown", (e) => {
+    const playing = mode === "play";
+    if (playing && ["Space", "ArrowUp", "ArrowLeft", "ArrowRight", "ArrowDown"].includes(e.code)) {
+        e.preventDefault();
+    }
+    keys.add(e.code);
+    if (e.repeat) return;
+    if (e.code === "Space") pressJump();
+    if (e.code === "KeyB" || e.code === "KeyX") dropBomb();
+    if (e.code === "KeyM") toggleMute();
+    if (e.code === "Escape" || e.code === "KeyP") {
+        if (mode === "paused") resumeGame();
+        else pauseGame();
+    }
+});
+window.addEventListener("keyup", (e) => keys.delete(e.code));
+window.addEventListener("blur", () => {
+    keys.clear();
+    pauseGame();
+});
+document.addEventListener("visibilitychange", () => {
+    if (document.hidden) pauseGame();
+});
+
+// På en skærm er hele spillet et joystick: sæt fingeren ned og træk i den retning, popcornen skal løbe.
+canvas.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" || joy.id !== null) return;
+    touchSeen = true;
+    canvas.setPointerCapture(e.pointerId);
+    joy.id = e.pointerId;
+    joy.ox = joy.x = e.clientX;
+    joy.oy = joy.y = e.clientY;
+});
+canvas.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== joy.id) return;
+    joy.x = e.clientX;
+    joy.y = e.clientY;
+});
+for (const type of ["pointerup", "pointercancel"]) {
+    canvas.addEventListener(type, (e) => {
+        if (e.pointerId === joy.id) joy.id = null;
+    });
+}
+
+function bindPress(id, onPress) {
+    document.getElementById(id).addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        onPress();
+    });
+}
+
+bindPress("btnJump", pressJump);
+bindPress("btnBomb", dropBomb);
+bindPress("pause", pauseGame);
+
+const JOY_DEAD = 8;
+const JOY_MAX = 50;
+
+function inputVector() {
+    let x = 0;
+    let y = 0;
+    if (keys.has("ArrowLeft") || keys.has("KeyA")) x -= 1;
+    if (keys.has("ArrowRight") || keys.has("KeyD")) x += 1;
+    if (keys.has("ArrowUp") || keys.has("KeyW")) y -= 1;
+    if (keys.has("ArrowDown") || keys.has("KeyS")) y += 1;
+    const length = Math.hypot(x, y);
+    if (length > 0) {
+        x /= length;
+        y /= length;
+    }
+    if (joy.id !== null) {
+        const dx = joy.x - joy.ox;
+        const dy = joy.y - joy.oy;
+        const d = Math.hypot(dx, dy);
+        if (d > JOY_DEAD) {
+            const strength = Math.min(1, d / JOY_MAX);
+            x = (dx / d) * strength;
+            y = (dy / d) * strength;
+        }
+    }
+    return { x, y };
+}
+
+/* ---------- Menuer ---------- */
+
+function showOverlay({ title, body, button, action, howto = false, delay = 0 }) {
+    document.getElementById("overlayTitle").textContent = title;
+    document.getElementById("overlayBody").textContent = body;
+    document.getElementById("howto").hidden = !howto;
+    const overlayButton = document.getElementById("overlayButton");
+    overlayButton.textContent = button;
+    overlayButton.onclick = action;
+    overlayButton.disabled = delay > 0;
+    overlay.hidden = false;
+    document.body.classList.remove("playing");
+    setTimeout(() => {
+        overlayButton.disabled = false;
+        overlayButton.focus();
+    }, delay);
+}
+
+function hideOverlay() {
+    overlay.hidden = true;
+    document.body.classList.add("playing");
+}
+
+function pauseGame() {
+    if (mode !== "play" && mode !== "dying") return;
+    resumeMode = mode;
+    mode = "paused";
+    keys.clear();
+    joy.id = null;
+    showOverlay({ title: "Pause", body: "Popcornen puster ud.", button: "Fortsæt", action: resumeGame, howto: true });
+}
+
+function resumeGame() {
+    initAudio();
+    mode = resumeMode;
+    hideOverlay();
+}
+
+function startGame(index = 0) {
+    initAudio();
+    lives = START_LIVES;
+    keys.clear();
+    hideOverlay();
+    setupLevel(index);
+    mode = "play";
+}
+
+/* ---------- Baner ---------- */
+
+function setupLevel(index) {
+    levelIndex = index;
+    level = LEVELS[index];
+    document.body.classList.toggle("lava-level", Boolean(level.rivers));
+
+    furniture = level.furniture.map(([col, row, w, h, kind]) => ({
+        x: col * CELL, y: row * CELL, w: w * CELL, h: h * CELL, kind,
+    }));
+    blocked.fill(0);
+    for (const f of furniture) {
+        for (let row = f.y / CELL; row < (f.y + f.h) / CELL; row++) {
+            for (let col = f.x / CELL; col < (f.x + f.w) / CELL; col++) {
+                blocked[cellIndex(col, row)] = 1;
+            }
+        }
+    }
+    if (!floors[index]) floors[index] = level.rivers ? makeRockFloor() : makeWoodFloor();
+
+    bombs = START_BOMBS;
+    bombsOut = [];
+    explosions = [];
+    particles = [];
+    effects = [];
+    shake = 0;
+    levelFrame = 0;
+    deathTimer = 0;
+    player = {
+        x: level.start.x, y: level.start.y, jumpT: 0, z: 0,
+        face: 1, walk: 0, moving: false, alpha: 1, scale: 1, hidden: false,
+    };
+    boy = level.boy ? {
+        x: level.boy.x, y: level.boy.y, vx: 0, vy: 0, hp: BOY_LIVES, stun: 0, hurt: 0,
+        defeated: false, gone: false, alpha: 1, walk: 0, face: -1,
+        say: null, sayT: 0, nextLine: 240,
+    } : null;
+    banner = { title: level.name, sub: level.title, t: 150 };
+    music.step = 0;
+    updateFlow();
+    updateUi();
+}
+
+function restartAfterDeath() {
+    lives--;
+    updateUi();
+    if (lives <= 0) {
+        mode = "over";
+        sfx.gameOver();
+        showOverlay({
+            title: "Game Over",
+            body: deathCause === "lava"
+                ? "Popcornen blev ristet i lavaen. Prøv igen fra samme bane!"
+                : "Drengen spiste popcornen. Prøv igen fra samme bane!",
+            button: "Prøv igen",
+            action: () => startGame(levelIndex),
+            delay: 700,
+        });
+        return;
+    }
+    setupLevel(levelIndex);
+    banner = { title: `${lives} liv tilbage`, sub: "Prøv igen!", t: 120 };
+    mode = "play";
+}
+
+function finishLevel() {
+    mode = "done";
+    player.hidden = true;
+    sfx.bag();
+    burst(level.bag.x, level.bag.y - 20, 40, ["#fde047", "#fffaf0", "#f87171", "#60a5fa"]);
+    addEffect("Hjemme! 🎉", level.bag.x, level.bag.y - 70, "#fde047", 26);
+    const last = levelIndex === LEVELS.length - 1;
+    setTimeout(() => {
+        if (last) {
+            sfx.win();
+            showOverlay({
+                title: "Du vandt! 🍿",
+                body: `Popcornen slap væk fra drengen og kom over lavaen. Du havde ${lives} liv tilbage!`,
+                button: "Spil igen",
+                action: () => startGame(0),
+                delay: 600,
+            });
+        } else {
+            showOverlay({
+                title: "Bane klaret! 🎉",
+                body: "Popcornen er hjemme i posen. Men nu kommer lavabanen… Hop over lavaen!",
+                button: "Næste bane",
+                action: () => {
+                    initAudio();
+                    hideOverlay();
+                    setupLevel(levelIndex + 1);
+                    mode = "play";
+                },
+                delay: 600,
+            });
+        }
+    }, 1100);
+}
+
+/* ---------- Gulve, som tegnes én gang ---------- */
+
+function makeLayer() {
+    const layer = document.createElement("canvas");
+    layer.width = WORLD_W;
+    layer.height = WORLD_H;
+    return layer;
+}
+
+function makeWoodFloor() {
+    const layer = makeLayer();
+    const g = layer.getContext("2d");
+    const plank = 36;
+    const tones = ["#c98b4f", "#c4844a", "#cf9356", "#c08048"];
+    for (let y = 0; y < WORLD_H; y += plank) {
+        let x = -rand(0, 200);
+        while (x < WORLD_W) {
+            const length = rand(160, 320);
+            g.fillStyle = pick(tones);
+            g.fillRect(x, y, length, plank);
+            g.fillStyle = "rgba(90, 50, 20, 0.35)";
+            g.fillRect(x, y, 2, plank);
+            x += length;
+        }
+        g.fillStyle = "rgba(90, 50, 20, 0.4)";
+        g.fillRect(0, y, WORLD_W, 2);
+    }
+    // Et rundt tæppe midt i stuen.
+    g.fillStyle = "#b91c1c";
+    g.beginPath();
+    g.ellipse(820, 600, 190, 110, 0, 0, TAU);
+    g.fill();
+    g.strokeStyle = "#fde68a";
+    g.lineWidth = 6;
+    g.beginPath();
+    g.ellipse(820, 600, 165, 90, 0, 0, TAU);
+    g.stroke();
+    g.fillStyle = "#facc15";
+    g.beginPath();
+    g.ellipse(820, 600, 60, 32, 0, 0, TAU);
+    g.fill();
+    // Væggene rundt om stuen.
+    g.strokeStyle = "#5b3418";
+    g.lineWidth = 16;
+    g.strokeRect(0, 0, WORLD_W, WORLD_H);
+    return layer;
+}
+
+function makeRockFloor() {
+    const layer = makeLayer();
+    const g = layer.getContext("2d");
+    g.fillStyle = "#3b3434";
+    g.fillRect(0, 0, WORLD_W, WORLD_H);
+    for (let i = 0; i < 260; i++) {
+        g.fillStyle = pick(["#453c3c", "#322b2b", "#4a4040", "#2b2525"]);
+        g.beginPath();
+        g.ellipse(rand(0, WORLD_W), rand(0, WORLD_H), rand(10, 46), rand(8, 30), rand(0, TAU), 0, TAU);
+        g.fill();
+    }
+    g.strokeStyle = "rgba(15, 10, 10, 0.55)";
+    g.lineWidth = 2;
+    for (let i = 0; i < 70; i++) {
+        let x = rand(0, WORLD_W);
+        let y = rand(0, WORLD_H);
+        g.beginPath();
+        g.moveTo(x, y);
+        for (let j = 0; j < 4; j++) {
+            x += rand(-28, 28);
+            y += rand(-28, 28);
+            g.lineTo(x, y);
+        }
+        g.stroke();
+    }
+    return layer;
+}
+
+/* ---------- Spillets gang ---------- */
+
+function pressJump() {
+    if (mode !== "play" || player.jumpT > 0) return;
+    player.jumpT = JUMP_FRAMES;
+    sfx.jump();
+}
+
+function dropBomb() {
+    if (mode !== "play" || !boy) return;
+    if (bombs <= 0) {
+        sfx.noBombs();
+        addEffect("Ingen bomber!", player.x, player.y - 50, "#fca5a5", 18);
+        return;
+    }
+    bombs--;
+    bombsOut.push({ x: player.x, y: player.y + 4, fuse: BOMB_FUSE });
+    sfx.bombDrop();
+    updateUi();
+}
+
+function addEffect(text, x, y, color = "#fff", size = 22) {
+    effects.push({ text, x, y, color, size, life: 70 });
+}
+
+function burst(x, y, count, colors, speed = 5) {
+    for (let i = 0; i < count; i++) {
+        const angle = rand(0, TAU);
+        const v = rand(1, speed);
+        particles.push({
+            x, y, vx: Math.cos(angle) * v, vy: Math.sin(angle) * v,
+            life: rand(25, 50), size: rand(3, 7), color: pick(colors),
+        });
+    }
+}
+
+function circleHitsRect(x, y, r, rect) {
+    const nx = clamp(x, rect.x, rect.x + rect.w);
+    const ny = clamp(y, rect.y, rect.y + rect.h);
+    return (x - nx) ** 2 + (y - ny) ** 2 < r * r;
+}
+
+// Skubber en figur ud af møbler og væggene.
+function pushOut(body, r) {
+    for (const f of furniture) {
+        const nx = clamp(body.x, f.x, f.x + f.w);
+        const ny = clamp(body.y, f.y, f.y + f.h);
+        const dx = body.x - nx;
+        const dy = body.y - ny;
+        const d = Math.hypot(dx, dy);
+        if (d >= r) continue;
+        if (d > 0) {
+            body.x = nx + (dx / d) * r;
+            body.y = ny + (dy / d) * r;
+        } else {
+            // Midten er inde i møblet: skub ud ad den nærmeste kant.
+            const left = body.x - f.x;
+            const right = f.x + f.w - body.x;
+            const top = body.y - f.y;
+            const bottom = f.y + f.h - body.y;
+            const least = Math.min(left, right, top, bottom);
+            if (least === left) body.x = f.x - r;
+            else if (least === right) body.x = f.x + f.w + r;
+            else if (least === top) body.y = f.y - r;
+            else body.y = f.y + f.h + r;
+        }
+    }
+    const wall = level.rivers ? 0 : 8;
+    body.x = clamp(body.x, wall + r, WORLD_W - wall - r);
+    body.y = clamp(body.y, wall + r, WORLD_H - wall - r);
+}
+
+function poolRadius(pool) {
+    const wave = 0.5 - 0.5 * Math.cos((TAU * (levelFrame + pool.phase)) / pool.period);
+    return pool.min + (pool.max - pool.min) * wave;
+}
+
+function inLava(x, y) {
+    if (!level.rivers) return false;
+    for (const r of level.rivers) {
+        if (x > r.x + LAVA_MARGIN && x < r.x + r.w - LAVA_MARGIN && y > r.y + LAVA_MARGIN && y < r.y + r.h - LAVA_MARGIN) {
+            return true;
+        }
+    }
+    return level.pools.some((pool) => Math.hypot(x - pool.x, y - pool.y) < poolRadius(pool) - LAVA_MARGIN);
+}
+
+function step() {
+    ticks++;
+    if (mode === "play") {
+        levelFrame++;
+        updatePlayer();
+        updateBoy();
+        updateBombs();
+        if (mode === "play" && boy && !boy.defeated && boy.stun <= 0 && levelFrame > BOY_WAIT_FRAMES
+            && player.jumpT === 0 && dist(player, boy) < CATCH_DIST) {
+            die("caught");
+        }
+        if (mode === "play" && player.jumpT === 0 && inLava(player.x, player.y)) {
+            die("lava");
+        }
+        if (mode === "play" && dist(player, level.bag) < BAG_REACH) {
+            finishLevel();
+        }
+    } else if (mode === "dying") {
+        levelFrame++;
+        updateDying();
+    } else if (mode === "done") {
+        levelFrame++;
+        updateBoy();
+    }
+    updateExplosions();
+    updateParticles();
+    if (banner && --banner.t <= 0) banner = null;
+    if (shake > 0) shake *= 0.86;
+    if (shake < 0.3) shake = 0;
+}
+
+function updatePlayer() {
+    const input = inputVector();
+    player.moving = input.x !== 0 || input.y !== 0;
+    player.x += input.x * PLAYER_SPEED;
+    player.y += input.y * PLAYER_SPEED;
+    if (input.x !== 0) player.face = Math.sign(input.x);
+    if (player.moving) player.walk += 0.35;
+    pushOut(player, PLAYER_R);
+
+    if (player.jumpT > 0) {
+        player.jumpT--;
+        player.z = Math.sin(Math.PI * (1 - player.jumpT / JUMP_FRAMES)) * JUMP_HEIGHT;
+        if (player.jumpT === 0) {
+            player.z = 0;
+            sfx.land();
+        }
+    }
+}
+
+// Afstand fra popcornen til hvert felt, så drengen kan finde vej rundt om møblerne.
+function updateFlow() {
+    flow.fill(-1);
+    if (!boy) return;
+    const startCol = clamp(Math.floor(player.x / CELL), 0, COLS - 1);
+    const startRow = clamp(Math.floor(player.y / CELL), 0, ROWS - 1);
+    const queue = [cellIndex(startCol, startRow)];
+    flow[queue[0]] = 0;
+    for (let head = 0; head < queue.length; head++) {
+        const index = queue[head];
+        const col = index % COLS;
+        const row = Math.floor(index / COLS);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nc = col + dx;
+            const nr = row + dy;
+            if (!inGrid(nc, nr)) continue;
+            const next = cellIndex(nc, nr);
+            if (blocked[next] || flow[next] >= 0) continue;
+            flow[next] = flow[index] + 1;
+            queue.push(next);
+        }
+    }
+}
+
+function clearPath(from, to, r) {
+    const d = dist(from, to);
+    const steps = Math.ceil(d / 12);
+    for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        const x = from.x + (to.x - from.x) * t;
+        const y = from.y + (to.y - from.y) * t;
+        if (furniture.some((f) => circleHitsRect(x, y, r, f))) return false;
+    }
+    return true;
+}
+
+function chaseTarget() {
+    if (clearPath(boy, player, BOY_R - 4)) return player;
+    const col = clamp(Math.floor(boy.x / CELL), 0, COLS - 1);
+    const row = clamp(Math.floor(boy.y / CELL), 0, ROWS - 1);
+    const here = flow[cellIndex(col, row)];
+    let best = null;
+    let bestValue = here >= 0 ? here : Infinity;
+    for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+            if (dx === 0 && dy === 0) continue;
+            const nc = col + dx;
+            const nr = row + dy;
+            if (!inGrid(nc, nr)) continue;
+            const value = flow[cellIndex(nc, nr)];
+            if (value < 0) continue;
+            // Ikke skrå hjørner rundt om et møbel.
+            if (dx !== 0 && dy !== 0 && (blocked[cellIndex(col + dx, row)] || blocked[cellIndex(col, row + dy)])) continue;
+            if (value < bestValue) {
+                bestValue = value;
+                best = { x: (nc + 0.5) * CELL, y: (nr + 0.5) * CELL };
+            }
+        }
+    }
+    return best || player;
+}
+
+function updateBoy() {
+    if (!boy || boy.gone) return;
+    if (boy.hurt > 0) boy.hurt--;
+    if (boy.sayT > 0) boy.sayT--;
+
+    if (boy.defeated) {
+        // Drengen løber grædende ud af stuen.
+        boy.x += boy.vx;
+        boy.y += boy.vy;
+        boy.walk += 0.4;
+        boy.alpha -= 0.008;
+        if (boy.alpha <= 0) boy.gone = true;
+        return;
+    }
+    if (mode !== "play") return;
+    if (boy.stun > 0) {
+        boy.stun--;
+        return;
+    }
+    if (levelFrame < BOY_WAIT_FRAMES) return;
+    if (levelFrame === BOY_WAIT_FRAMES) {
+        sfx.go();
+        say(boy, "Kom her, popcorn!");
+    }
+
+    if (levelFrame % 8 === 0) updateFlow();
+    const target = chaseTarget();
+    const dx = target.x - boy.x;
+    const dy = target.y - boy.y;
+    const d = Math.hypot(dx, dy) || 1;
+    boy.vx += ((dx / d) * BOY_SPEED - boy.vx) * 0.25;
+    boy.vy += ((dy / d) * BOY_SPEED - boy.vy) * 0.25;
+    boy.x += boy.vx;
+    boy.y += boy.vy;
+    pushOut(boy, BOY_R);
+    if (Math.abs(boy.vx) > 0.3) boy.face = Math.sign(boy.vx);
+    boy.walk += 0.3;
+
+    if (--boy.nextLine <= 0) {
+        say(boy, pick(BOY_LINES));
+        boy.nextLine = rand(260, 420);
+    }
+}
+
+function say(who, text) {
+    who.say = text;
+    who.sayT = 100;
+}
+
+function updateBombs() {
+    for (const bomb of bombsOut) {
+        bomb.fuse--;
+        if (bomb.fuse <= 0) explode(bomb);
+    }
+    bombsOut = bombsOut.filter((bomb) => bomb.fuse > 0);
+}
+
+function explode(bomb) {
+    explosions.push({ x: bomb.x, y: bomb.y, t: 0 });
+    burst(bomb.x, bomb.y, 30, ["#fde047", "#fb923c", "#ef4444", "#78716c"], 7);
+    shake = 10;
+    sfx.boom();
+    if (!boy || boy.defeated || dist(bomb, boy) > BOMB_RADIUS) return;
+
+    boy.hp = Math.max(0, boy.hp - BOMB_DAMAGE);
+    boy.hurt = 30;
+    addEffect(`-${BOMB_DAMAGE}`, boy.x, boy.y - 60, "#f87171", 30);
+    // Drengen bliver skubbet lidt væk fra bomben.
+    const d = dist(bomb, boy) || 1;
+    boy.x += ((boy.x - bomb.x) / d) * 30;
+    boy.y += ((boy.y - bomb.y) / d) * 30;
+    pushOut(boy, BOY_R);
+    boy.vx = 0;
+    boy.vy = 0;
+
+    if (boy.hp <= 0) {
+        boy.defeated = true;
+        boy.stun = 0;
+        say(boy, "Buhuu! Jeg giver op!");
+        sfx.boyDefeated();
+        banner = { title: "Drengen giver op! 😭", sub: "Løb hjem i popcornposen!", t: 150 };
+        // Han løber ud ad den nærmeste væg.
+        const exits = [
+            { x: -60, y: boy.y }, { x: WORLD_W + 60, y: boy.y },
+            { x: boy.x, y: -60 }, { x: boy.x, y: WORLD_H + 60 },
+        ];
+        const exit = exits.reduce((a, b) => (dist(boy, a) < dist(boy, b) ? a : b));
+        const ed = dist(boy, exit) || 1;
+        boy.vx = ((exit.x - boy.x) / ed) * 2.6;
+        boy.vy = ((exit.y - boy.y) / ed) * 2.6;
+        boy.face = Math.sign(boy.vx) || boy.face;
+    } else {
+        boy.stun = STUN_FRAMES;
+        say(boy, "Av av av!");
+        sfx.boyHurt();
+    }
+}
+
+function updateExplosions() {
+    for (const e of explosions) e.t++;
+    explosions = explosions.filter((e) => e.t < EXPLOSION_FRAMES);
+}
+
+function updateParticles() {
+    for (const p of particles) {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vx *= 0.93;
+        p.vy *= 0.93;
+        p.life--;
+    }
+    particles = particles.filter((p) => p.life > 0);
+    for (const e of effects) {
+        e.y -= 0.7;
+        e.life--;
+    }
+    effects = effects.filter((e) => e.life > 0);
+}
+
+function die(cause) {
+    mode = "dying";
+    deathCause = cause;
+    deathTimer = DEATH_FRAMES;
+    player.jumpT = 0;
+    player.z = 0;
+    joy.id = null;
+    shake = 6;
+    if (cause === "caught") {
+        sfx.caught();
+        say(boy, "Nam nam! 😋");
+        burst(player.x, player.y, 18, ["#fffaf0", "#fde68a"], 4);
+    } else {
+        sfx.lava();
+        burst(player.x, player.y, 22, ["#fb923c", "#fde047", "#57534e"], 4);
+        addEffect("Tssss!", player.x, player.y - 40, "#fb923c", 26);
+    }
+}
+
+function updateDying() {
+    deathTimer--;
+    if (deathCause === "lava") {
+        player.scale = Math.max(0, player.scale - 0.015);
+        if (ticks % 4 === 0) {
+            particles.push({ x: player.x + rand(-12, 12), y: player.y, vx: rand(-0.4, 0.4), vy: -1.5, life: 40, size: rand(5, 9), color: "rgba(120,113,108,0.7)" });
+        }
+    } else {
+        player.alpha = Math.max(0, player.alpha - 0.025);
+        player.scale = Math.max(0.2, player.scale - 0.01);
+    }
+    if (deathTimer <= 0) restartAfterDeath();
+}
+
+/* ---------- Tegning ---------- */
+
+function setText(id, value) {
+    const element = document.getElementById(id);
+    if (element.textContent !== value) element.textContent = value;
+}
+
+function updateUi() {
+    setText("levelChip", level.name);
+    setText("livesChip", `❤️ ${lives}`);
+    setText("bombChip", `💣 ${bombs}`);
+}
+
+function drawEmoji(icon, x, y, size, rotation = 0, flip = false) {
+    ctx.save();
+    ctx.translate(x, y);
+    if (rotation) ctx.rotate(rotation);
+    if (flip) ctx.scale(-1, 1);
+    ctx.font = `${size}px ${EMOJI_FONT}`;
+    // Farve-emojis arver gennemsigtigheden fra fillStyle, så den skal være helt dækkende.
+    ctx.fillStyle = "#000";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(icon, 0, 0);
+    ctx.restore();
+}
+
+function ellipse(x, y, rx, ry, color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(x, y, Math.max(0, rx), Math.max(0, ry), 0, 0, TAU);
+    ctx.fill();
+}
+
+function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+}
+
+function drawText(text, x, y, size, color, outline = "rgba(0,0,0,0.75)") {
+    ctx.font = `900 ${size}px system-ui, -apple-system, "Segoe UI", Arial, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = size / 5;
+    ctx.strokeStyle = outline;
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = color;
+    ctx.fillText(text, x, y);
+}
+
+function drawFurniture(f) {
+    const style = FURNITURE_STYLE[f.kind];
+    ctx.fillStyle = "rgba(0, 0, 0, 0.25)";
+    roundRect(f.x + 6, f.y + 8, f.w, f.h, 10);
+    ctx.fill();
+    ctx.fillStyle = style.dark;
+    roundRect(f.x, f.y, f.w, f.h, 10);
+    ctx.fill();
+    ctx.fillStyle = style.color;
+    roundRect(f.x + 4, f.y + 4, f.w - 8, f.h - 10, 8);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+    roundRect(f.x + 8, f.y + 7, f.w - 16, Math.min(14, f.h / 4), 6);
+    ctx.fill();
+    drawEmoji(style.icon, f.x + f.w / 2, f.y + f.h / 2, Math.min(f.w, f.h) * 0.62);
+}
+
+function drawLavaRect(r) {
+    ctx.fillStyle = "rgba(251, 146, 60, 0.22)";
+    roundRect(r.x - 9, r.y - 9, r.w + 18, r.h + 18, 16);
+    ctx.fill();
+    ctx.fillStyle = "#c2410c";
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(r.x, r.y, r.w, r.h);
+    ctx.clip();
+    const vertical = r.h > r.w;
+    const long = vertical ? r.h : r.w;
+    const short = vertical ? r.w : r.h;
+    const count = Math.floor((r.w * r.h) / 1800);
+    for (let i = 0; i < count; i++) {
+        const along = ((i * 137.5 + ticks * (0.5 + (i % 3) * 0.2)) % (long + 80)) - 40;
+        const across = ((i * 53.3) % short) + Math.sin(ticks * 0.03 + i) * 6;
+        const size = 8 + (i % 4) * 5;
+        const x = vertical ? r.x + across : r.x + along;
+        const y = vertical ? r.y + along : r.y + across;
+        ellipse(x, y, size * (vertical ? 0.8 : 1.4), size * (vertical ? 1.4 : 0.8), i % 3 === 0 ? "#fde047" : "#fb923c");
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = "#451a03";
+    ctx.lineWidth = 5;
+    ctx.strokeRect(r.x, r.y, r.w, r.h);
+}
+
+function drawPool(pool) {
+    const r = poolRadius(pool);
+    if (r < 2) return;
+    ellipse(pool.x, pool.y, r + 9, r + 9, "rgba(251, 146, 60, 0.22)");
+    ellipse(pool.x, pool.y, r, r, "#451a03");
+    ellipse(pool.x, pool.y, r - 4, r - 4, "#ea580c");
+    ellipse(pool.x + Math.sin(ticks * 0.05) * r * 0.2, pool.y, r * 0.55, r * 0.45, "#fb923c");
+    ellipse(pool.x - r * 0.2, pool.y - r * 0.15, r * 0.2, r * 0.15, "#fde047");
+}
+
+function drawBag(bag) {
+    const { x, y } = bag;
+    const pulse = 0.5 + 0.5 * Math.sin(ticks * 0.08);
+    ellipse(x, y, 52 + pulse * 6, 40 + pulse * 5, `rgba(253, 224, 71, ${0.18 + pulse * 0.15})`);
+    ellipse(x, y + 14, 26, 8, "rgba(0, 0, 0, 0.3)");
+
+    const top = y - 38;
+    const bottom = y + 14;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x - 24, top);
+    ctx.lineTo(x + 24, top);
+    ctx.lineTo(x + 18, bottom);
+    ctx.lineTo(x - 18, bottom);
+    ctx.closePath();
+    ctx.fillStyle = "#fff";
+    ctx.fill();
+    ctx.clip();
+    ctx.fillStyle = "#dc2626";
+    for (let i = -3; i <= 3; i += 2) {
+        ctx.fillRect(x + i * 7 - 3.5, top, 7, bottom - top);
+    }
+    ctx.restore();
+    ctx.strokeStyle = "#7f1d1d";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x - 24, top);
+    ctx.lineTo(x + 24, top);
+    ctx.lineTo(x + 18, bottom);
+    ctx.lineTo(x - 18, bottom);
+    ctx.closePath();
+    ctx.stroke();
+    // Popcorn, der stikker op af posen.
+    for (const [dx, dy, r] of [[-15, -2, 8], [-5, -7, 9], [6, -6, 9], [16, -1, 7], [0, 1, 7]]) {
+        ellipse(x + dx, top + dy, r, r, "#e9c46a");
+        ellipse(x + dx, top + dy, r - 1.5, r - 1.5, "#fffaf0");
+    }
+    ellipse(x - 4, top - 6, 2.5, 2, "#f4b942");
+
+    const bounce = Math.abs(Math.sin(ticks * 0.08)) * 6;
+    drawText("MÅL", x, top - 30 - bounce, 15, "#fde047");
+}
+
+function drawPopcornBody(x, y, s, face, scared) {
+    const puffs = [[-10, -2, 10], [10, -3, 10], [-5, -12, 10], [6, -13, 10], [0, 8, 11], [-9, 8, 8], [9, 8, 8], [0, -2, 12]];
+    for (const [dx, dy, r] of puffs) ellipse(x + dx * s, y + dy * s, (r + 1.6) * s, (r + 1.6) * s, "#d9a441");
+    for (const [dx, dy, r] of puffs) ellipse(x + dx * s, y + dy * s, r * s, r * s, "#fffaf0");
+    ellipse(x - 3 * s, y + 11 * s, 3 * s, 2.4 * s, "#f4b942");
+    ellipse(x + 8 * s, y - 9 * s, 2.6 * s, 2 * s, "#f4b942");
+    ellipse(x - 11 * s, y - 6 * s, 2.2 * s, 1.8 * s, "#f4b942");
+
+    const fx = face * 1.5 * s;
+    for (const side of [-1, 1]) {
+        ellipse(x + fx + side * 4.6 * s, y - 3 * s, 2.7 * s, 3.2 * s, "#1f1308");
+        ellipse(x + fx + side * 4.6 * s + 0.9 * s, y - 4.2 * s, 0.9 * s, 0.9 * s, "#fff");
+        ellipse(x + fx + side * 8.5 * s, y + 2.5 * s, 2.4 * s, 1.5 * s, "rgba(244, 114, 182, 0.55)");
+    }
+    ctx.strokeStyle = "#1f1308";
+    ctx.lineWidth = 1.6 * s;
+    if (scared) {
+        ellipse(x + fx, y + 4 * s, 2.4 * s, 3 * s, "#1f1308");
+    } else {
+        ctx.beginPath();
+        ctx.arc(x + fx, y + 1.5 * s, 4 * s, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.stroke();
+    }
+}
+
+function drawPlayer() {
+    if (player.hidden) return;
+    const s = player.scale;
+    const z = player.z;
+    ctx.save();
+    ctx.globalAlpha = player.alpha;
+    const shadow = 1 - z / (JUMP_HEIGHT * 2.4);
+    ellipse(player.x, player.y + 14, 16 * shadow * s, 6 * shadow * s, "rgba(0, 0, 0, 0.3)");
+
+    const bob = player.moving && z === 0 ? Math.abs(Math.sin(player.walk)) * 2.5 : 0;
+    const bodyY = player.y - z - 6 - bob;
+    const stride = player.moving && z === 0 ? Math.sin(player.walk) * 3.5 : 0;
+    ellipse(player.x - 6 * s + stride, bodyY + 17 * s, 4.5 * s, 3 * s, "#ea580c");
+    ellipse(player.x + 6 * s - stride, bodyY + 17 * s, 4.5 * s, 3 * s, "#ea580c");
+
+    const scared = boy && !boy.defeated && !boy.gone && dist(player, boy) < 160;
+    if (deathCause === "lava" && mode === "dying") {
+        ctx.globalAlpha = player.alpha * 0.9;
+    }
+    drawPopcornBody(player.x, bodyY, s, player.face, scared || mode === "dying");
+    ctx.restore();
+}
+
+function drawBoy() {
+    if (!boy || boy.gone) return;
+    ctx.save();
+    ctx.globalAlpha = boy.alpha;
+    ellipse(boy.x, boy.y + 18, 22, 8, "rgba(0, 0, 0, 0.3)");
+    const moving = boy.defeated || (mode === "play" && boy.stun <= 0 && levelFrame > BOY_WAIT_FRAMES);
+    const bob = moving ? Math.abs(Math.sin(boy.walk)) * 4 : 0;
+    const y = boy.y - 14 - bob;
+
+    let icon = "👦";
+    if (boy.defeated) icon = "😭";
+    else if (mode === "dying" && deathCause === "caught") icon = "😋";
+    else if (boy.stun > 0) icon = "😵";
+    drawEmoji(icon, boy.x, y, 52, 0, boy.face < 0);
+
+    // Små hænder, der griber efter popcornen.
+    if (!boy.defeated && boy.stun <= 0) {
+        const reach = Math.sin(boy.walk * 1.5) * 4;
+        drawEmoji("✋", boy.x - 26, y + 10 + reach, 18);
+        drawEmoji("🤚", boy.x + 26, y + 10 - reach, 18);
+    }
+    if (boy.hurt > 0 && boy.hurt % 6 < 3) {
+        ellipse(boy.x, y, 28, 28, "rgba(239, 68, 68, 0.4)");
+    }
+    if (boy.stun > 0) {
+        for (let i = 0; i < 3; i++) {
+            const angle = ticks * 0.1 + (i * TAU) / 3;
+            drawEmoji("⭐", boy.x + Math.cos(angle) * 24, y - 30 + Math.sin(angle) * 7, 13);
+        }
+    }
+    ctx.restore();
+    if (boy.sayT > 0) drawBubble(boy.say, boy.x, y - 44);
+}
+
+function drawBubble(text, x, y) {
+    ctx.font = "800 15px system-ui, -apple-system, \"Segoe UI\", Arial, sans-serif";
+    const w = ctx.measureText(text).width + 18;
+    ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
+    roundRect(x - w / 2, y - 14, w, 26, 12);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x - 6, y + 11);
+    ctx.lineTo(x + 6, y + 11);
+    ctx.lineTo(x, y + 19);
+    ctx.fill();
+    ctx.fillStyle = "#1f2937";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, x, y);
+}
+
+function drawBomb(bomb) {
+    const urgent = bomb.fuse < 30;
+    ctx.strokeStyle = `rgba(239, 68, 68, ${urgent ? 0.55 : 0.25})`;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([10, 8]);
+    ctx.beginPath();
+    ctx.arc(bomb.x, bomb.y, BOMB_RADIUS, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const grow = urgent ? 1 + Math.sin(ticks * 0.6) * 0.12 : 1;
+    ellipse(bomb.x, bomb.y + 12, 14, 5, "rgba(0, 0, 0, 0.3)");
+    drawEmoji("💣", bomb.x, bomb.y, 32 * grow);
+    if (ticks % 6 < 3) drawEmoji("✨", bomb.x + 12, bomb.y - 16, 14);
+}
+
+function drawExplosion(e) {
+    const t = e.t / EXPLOSION_FRAMES;
+    const r = BOMB_RADIUS * (0.3 + t * 0.8);
+    ellipse(e.x, e.y, r, r, `rgba(251, 146, 60, ${0.55 * (1 - t)})`);
+    ellipse(e.x, e.y, r * 0.6, r * 0.6, `rgba(253, 224, 71, ${0.7 * (1 - t)})`);
+    if (e.t < 14) drawEmoji("💥", e.x, e.y, 70 + e.t * 3);
+}
+
+function drawPointer(target, icon, color) {
+    const sx = target.x - camX;
+    const sy = target.y - camY;
+    const margin = 34;
+    const top = 80;
+    if (sx > 0 && sx < viewW && sy > 0 && sy < viewH) return;
+    const cx = clamp(sx, margin, viewW - margin);
+    const cy = clamp(sy, top, viewH - margin);
+    const angle = Math.atan2(sy - cy, sx - cx);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0, TAU);
+    ctx.fill();
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.moveTo(30, 0);
+    ctx.lineTo(18, -9);
+    ctx.lineTo(18, 9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    drawEmoji(icon, cx, cy + 1, 22);
+}
+
+function drawBoyHearts() {
+    if (!boy || boy.gone) return;
+    const size = 18;
+    const gap = 3;
+    const width = BOY_LIVES * (size + gap);
+    const x = viewW / 2 - width / 2 + 14;
+    const y = 82;
+    ctx.fillStyle = "rgba(20, 10, 5, 0.6)";
+    roundRect(x - 40, y - 17, width + 50, 34, 17);
+    ctx.fill();
+    drawEmoji("👦", x - 20, y, 22);
+    for (let i = 0; i < BOY_LIVES; i++) {
+        ctx.globalAlpha = i < boy.hp ? 1 : 0.25;
+        drawEmoji(i < boy.hp ? "❤️" : "🖤", x + i * (size + gap) + size / 2, y + 1, size - 2);
+    }
+    ctx.globalAlpha = 1;
+}
+
+function drawBanner() {
+    if (!banner) return;
+    const fade = Math.min(1, banner.t / 20);
+    ctx.globalAlpha = fade;
+    const y = viewH * 0.32;
+    drawText(banner.title, viewW / 2, y, 40, "#fde047");
+    drawText(banner.sub, viewW / 2, y + 40, 24, "#fff");
+    if (boy && mode === "play" && levelFrame < BOY_WAIT_FRAMES && levelIndex === 0) {
+        const left = Math.ceil((BOY_WAIT_FRAMES - levelFrame) / 37);
+        drawText(left > 0 ? `Drengen starter om ${left}…` : "Løb!", viewW / 2, y + 76, 20, "#fca5a5");
+    }
+    ctx.globalAlpha = 1;
+}
+
+function drawJoystick() {
+    if (!touchSeen || mode !== "play") return;
+    if (joy.id === null) {
+        const x = 90;
+        const y = viewH - 110;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(x, y, JOY_MAX / cssScale, 0, TAU);
+        ctx.stroke();
+        return;
+    }
+    const ox = joy.ox / cssScale;
+    const oy = joy.oy / cssScale;
+    const dx = joy.x - joy.ox;
+    const dy = joy.y - joy.oy;
+    const d = Math.hypot(dx, dy) || 1;
+    const k = Math.min(d, JOY_MAX) / d;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.5)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(ox, oy, JOY_MAX / cssScale, 0, TAU);
+    ctx.stroke();
+    ellipse(ox + (dx * k) / cssScale, oy + (dy * k) / cssScale, 22 / cssScale, 22 / cssScale, "rgba(253, 224, 71, 0.7)");
+}
+
+function updateCamera() {
+    const follow = player;
+    camX = viewW >= WORLD_W ? (WORLD_W - viewW) / 2 : clamp(follow.x - viewW / 2, 0, WORLD_W - viewW);
+    camY = viewH >= WORLD_H ? (WORLD_H - viewH) / 2 : clamp(follow.y - viewH / 2, 0, WORLD_H - viewH);
+}
+
+function draw() {
+    updateCamera();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = level.rivers ? "#1a0f0a" : "#2b1a0e";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+    ctx.save();
+    const sx = shake ? rand(-shake, shake) : 0;
+    const sy = shake ? rand(-shake, shake) : 0;
+    ctx.translate(-camX + sx, -camY + sy);
+
+    ctx.drawImage(floors[levelIndex], 0, 0);
+    if (level.rivers) {
+        for (const pool of level.pools) drawPool(pool);
+        for (const river of level.rivers) drawLavaRect(river);
+    }
+    for (const f of furniture) drawFurniture(f);
+    drawBag(level.bag);
+    for (const bomb of bombsOut) drawBomb(bomb);
+
+    // Den, der står længst nede, tegnes sidst, så de dækker hinanden rigtigt.
+    if (boy && boy.y > player.y) {
+        drawPlayer();
+        drawBoy();
+    } else {
+        drawBoy();
+        drawPlayer();
+    }
+
+    for (const e of explosions) drawExplosion(e);
+    for (const p of particles) {
+        ctx.globalAlpha = Math.min(1, p.life / 20);
+        ellipse(p.x, p.y, p.size, p.size, p.color);
+    }
+    ctx.globalAlpha = 1;
+    for (const e of effects) {
+        ctx.globalAlpha = Math.min(1, e.life / 20);
+        drawText(e.text, e.x, e.y, e.size, e.color);
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    if (mode === "play") {
+        drawPointer(level.bag, "🍿", "rgba(250, 204, 21, 0.9)");
+        if (boy && !boy.defeated && !boy.gone) drawPointer(boy, "👦", "rgba(239, 68, 68, 0.9)");
+    }
+    drawBoyHearts();
+    drawBanner();
+    drawJoystick();
+}
+
+// Spillet tegnes højst 60 gange i sekundet,
+// ellers kører det dobbelt så hurtigt på telefoner med 120 Hz-skærm.
+let lastStep = 0;
+
+function loop(now) {
+    if (now - lastStep >= 1000 / 61) {
+        lastStep = now;
+        if (mode !== "paused") step();
+        scheduleMusic();
+        draw();
+    }
+    requestAnimationFrame(loop);
+}
+
+resize();
+setupLevel(0);
+banner = null;
+updateMuteLabel();
+showOverlay({
+    title: "Popcorn Spillet",
+    body: "Du er en popcorn! Løb væk fra den sultne dreng, og kom hjem i popcornposen.",
+    button: "Start",
+    action: () => startGame(0),
+    howto: true,
+});
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
