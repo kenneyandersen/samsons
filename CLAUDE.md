@@ -34,4 +34,9 @@ Der er ingen Node, men Chrome findes: `C:/Program Files/Google/Chrome/Applicatio
 - `samsonsjulekamp`: nisse skyder snebolde mod den onde julemand.
 - `monkeytimer`: abe-runner med bosser.
 - `monkeytimer2`: abe-runner med parallakse, forhindringer, bosser i faser og jungle-musik.
-- `popcornspillet`: set oppefra. Popcornen (8 liv, 5 bomber, kan hoppe) løber fra en langsom dreng (10 liv, en bombe tager 2) hen til popcornposen. Bane 2 er en lavabane uden dreng, hvor man hopper over lavafloder og pulserende pøler. Drengen finder vej rundt om møblerne med BFS på et gitter på 50 px.
+- `popcornspillet`: en historie i 5 baner med 8 fælles liv. `LEVELS[i].type` bestemmer, hvilken motor der kører (`stepTopdown`/`stepFight`/`stepHand` og de tilsvarende draw-funktioner):
+  1. `topdown`: majskolben i supermarkedet undviger kunder og vogne (`movers`) og skal *hoppe* ned i kurven.
+  2. `fight`: kampspil set fra siden mod 3 majskolber (`OPPONENTS`) med slag, spark og majskorn. Bagefter hopper man i majspopperen. `fightRound` bevares, når man dør.
+  3. `hand`: popcornen undviger en hånd i en skål 7 gange, bliver så fanget og vrikker sig fri med Hop.
+  4. `topdown`: popcornen (5 bomber) løber fra en langsom dreng (10 liv, en bombe tager 2) hen til posen. Drengen finder vej rundt om møblerne med BFS på et gitter på 50 px.
+  5. `topdown`: lavabane med floder og pulserende pøler.
