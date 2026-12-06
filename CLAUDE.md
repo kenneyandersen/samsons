@@ -8,7 +8,7 @@ Små browserspil, som Samson (et barn) finder på, og som Claude koder. Siden ho
 - Der er ingen build, ingen npm og ingen Node på maskinen. Kun ren HTML, CSS og JS.
 
 ## Struktur
-- `docs/index.html` + `docs/style.css`: forsiden med et banner-link pr. spil. Nye spil tilføjes nederst i `<nav class="banners">`.
+- `docs/index.html` + `docs/style.css`: forsiden med et banner-link pr. spil. Det nyeste spil skal altid stå **øverst** i `<nav class="banners">`, så nye spil tilføjes som det første banner.
 - `docs/<spilnavn>/index.html`: hvert spil i én fil med inline `<style>` og `<script>`. Undtagelsen er `samsonsjulekamp`, som er delt i `game.js` og `style.css`.
 - `docs/<spilnavn>/banner.png`: 2400×960. Handlingen skal være i højre side, for forsiden lægger titel og gradient over venstre side.
 - `docs/logo/`: favicon og header-logo. Spillene linker til `../logo/...`.
